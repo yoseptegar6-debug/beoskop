@@ -1,0 +1,26 @@
+# Gradle & build outputs
+.gradle/
+build/
+app/build/
+captures/
+*.apk
+*.ap_
+*.aab
+*.dex
+
+# Local machine configuration
+local.properties
+*.jks
+*.keystore
+
+# IDE / Android Studio
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+.cxx/
+.externalNativeBuild/
+
+# Logs & temporary files
+*.log
+*.tmp

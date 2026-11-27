@@ -1,0 +1,21 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Electric blue cinema frame -->
+    <path
+        android:fillColor="#1E6BFF"
+        android:pathData="M28,26 L80,26 C84.4,26 88,29.6 88,34 L88,74 C88,78.4 84.4,82 80,82 L28,82 C23.6,82 20,78.4 20,74 L20,34 C20,29.6 23.6,26 28,26 Z" />
+    <!-- Inner dark cinema screen -->
+    <path
+        android:fillColor="#070B14"
+        android:pathData="M31,32 L77,32 C79.8,32 82,34.2 82,37 L82,71 C82,73.8 79.8,76 77,76 L31,76 C28.2,76 26,73.8 26,71 L26,37 C26,34.2 28.2,32 31,32 Z" />
+    <!-- Sky-blue accent glow triangle + crisp white play icon -->
+    <path
+        android:fillColor="#5AA9FF"
+        android:pathData="M46,42 L68,54 L46,66 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M45,41 L66,54 L45,67 Z" />
+</vector>

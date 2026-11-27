@@ -1,0 +1,6 @@
+<resources>
+    <color name="beoskop_black">#FF000000</color>
+    <color name="beoskop_surface">#FF0F1218</color>
+    <color name="beoskop_blue">#FF1E6BFF</color>
+    <color name="beoskop_sky">#FF5AA9FF</color>
+</resources>
