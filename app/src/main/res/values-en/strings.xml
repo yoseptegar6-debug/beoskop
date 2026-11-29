@@ -163,6 +163,7 @@
     <!-- v1.2 Google Drive -->
     <string name="drive_section_title">Google Drive (Optional)</string>
     <string name="drive_connect">Connect Google Drive</string>
+    <string name="drive_reconnect">Reconnect Google Drive</string>
     <string name="drive_disconnect">Sign Out &amp; Revoke Access</string>
     <string name="drive_not_connected">Not connected</string>
     <string name="drive_connected_as">Connected: %1$s</string>

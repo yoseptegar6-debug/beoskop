@@ -1,14 +1,17 @@
 package com.beoskop.player.data.drive
 
+import android.accounts.Account
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import com.beoskop.player.data.datastore.SettingsDataStore
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -31,10 +34,12 @@ sealed interface DriveAuthOutcome {
 @Singleton
 class DriveAuthManager @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val okHttpClient: OkHttpClient
+    private val okHttpClient: OkHttpClient,
+    private val settingsDataStore: SettingsDataStore
 ) {
     companion object {
         const val DRIVE_READONLY_SCOPE = "https://www.googleapis.com/auth/drive.readonly"
+        private const val GOOGLE_ACCOUNT_TYPE = "com.google"
     }
 
     @Volatile
@@ -43,17 +48,23 @@ class DriveAuthManager @Inject constructor(
     @Volatile
     private var tokenFetchedAtMs: Long = 0L
 
-    private fun buildAuthRequest(): AuthorizationRequest {
-        return AuthorizationRequest.builder()
+    private fun buildAuthRequest(accountEmail: String? = null): AuthorizationRequest {
+        val builder = AuthorizationRequest.builder()
             .setRequestedScopes(listOf(Scope(DRIVE_READONLY_SCOPE)))
-            .build()
+        if (!accountEmail.isNullOrBlank() && accountEmail.contains("@")) {
+            builder.setAccount(Account(accountEmail, GOOGLE_ACCOUNT_TYPE))
+        }
+        return builder.build()
     }
 
-    suspend fun requestAuthorization(): DriveAuthOutcome = withContext(Dispatchers.IO) {
+    suspend fun requestAuthorization(useSavedAccount: Boolean = false): DriveAuthOutcome = withContext(Dispatchers.IO) {
+        val savedEmail = if (useSavedAccount) {
+            runCatching { settingsDataStore.settingsFlow.first().driveAccountEmail }.getOrNull()
+        } else {
+            null
+        }
         runCatching {
-            val result = Identity.getAuthorizationClient(context)
-                .authorize(buildAuthRequest())
-                .await()
+            val result = authorizeWithFallback(savedEmail)
 
             if (result.hasResolution()) {
                 val pi = result.pendingIntent
@@ -69,7 +80,7 @@ class DriveAuthManager @Inject constructor(
                 } else {
                     cachedToken = token
                     tokenFetchedAtMs = System.currentTimeMillis()
-                    val email = fetchUserEmail(token)
+                    val email = fetchUserEmail(token) ?: result.toGoogleSignInAccount()?.email ?: savedEmail
                     DriveAuthOutcome.Authorized(token, email)
                 }
             }
@@ -89,7 +100,7 @@ class DriveAuthManager @Inject constructor(
             } else {
                 cachedToken = token
                 tokenFetchedAtMs = System.currentTimeMillis()
-                val email = fetchUserEmail(token)
+                val email = fetchUserEmail(token) ?: result.toGoogleSignInAccount()?.email
                 DriveAuthOutcome.Authorized(token, email)
             }
         }.getOrElse { err ->
@@ -98,7 +109,8 @@ class DriveAuthManager @Inject constructor(
     }
 
     /**
-     * Obtains a valid access token silently, refreshing if forceRefresh is true or near 50 minutes old.
+     * Obtains a valid access token silently using the connected Google account,
+     * refreshing automatically across app restarts or when near 50 minutes old.
      */
     suspend fun getAccessToken(forceRefresh: Boolean = false): String? = withContext(Dispatchers.IO) {
         val current = cachedToken
@@ -107,10 +119,10 @@ class DriveAuthManager @Inject constructor(
             return@withContext current
         }
 
+        val savedEmail = runCatching { settingsDataStore.settingsFlow.first().driveAccountEmail }.getOrNull()
+
         runCatching {
-            val result = Identity.getAuthorizationClient(context)
-                .authorize(buildAuthRequest())
-                .await()
+            val result = authorizeWithFallback(savedEmail)
             if (!result.hasResolution()) {
                 val fresh = result.accessToken
                 if (!fresh.isNullOrBlank()) {
@@ -121,6 +133,17 @@ class DriveAuthManager @Inject constructor(
             }
             null
         }.getOrNull()
+    }
+
+    private suspend fun authorizeWithFallback(savedEmail: String?): AuthorizationResult {
+        val client = Identity.getAuthorizationClient(context)
+        if (!savedEmail.isNullOrBlank() && savedEmail.contains("@")) {
+            val withAccount = runCatching {
+                client.authorize(buildAuthRequest(savedEmail)).await()
+            }.getOrNull()
+            if (withAccount != null) return withAccount
+        }
+        return client.authorize(buildAuthRequest(null)).await()
     }
 
     fun getAccessTokenBlocking(forceRefresh: Boolean = false): String? {

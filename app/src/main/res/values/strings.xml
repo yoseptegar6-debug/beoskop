@@ -163,6 +163,7 @@
     <!-- v1.2 Google Drive -->
     <string name="drive_section_title">Google Drive (Opsional)</string>
     <string name="drive_connect">Hubungkan Google Drive</string>
+    <string name="drive_reconnect">Hubungkan Ulang Google Drive</string>
     <string name="drive_disconnect">Keluar &amp; Cabut Akses</string>
     <string name="drive_not_connected">Belum terhubung</string>
     <string name="drive_connected_as">Terhubung: %1$s</string>

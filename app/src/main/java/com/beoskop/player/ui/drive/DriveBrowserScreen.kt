@@ -1,6 +1,11 @@
 package com.beoskop.player.ui.drive
 
+import android.app.PendingIntent
+import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.Lock
@@ -37,6 +43,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +58,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.beoskop.player.R
 import com.beoskop.player.data.drive.DriveApiError
+import com.beoskop.player.data.drive.DriveAuthManager
+import com.beoskop.player.data.drive.DriveAuthOutcome
 import com.beoskop.player.data.drive.DriveFolderLookupResult
 import com.beoskop.player.data.drive.DriveItem
 import com.beoskop.player.data.drive.DriveListResult
@@ -86,11 +95,17 @@ data class DriveBrowserUiState(
 
 @HiltViewModel
 class DriveBrowserViewModel @Inject constructor(
-    private val repository: VideoRepository
+    private val repository: VideoRepository,
+    private val driveAuthManager: DriveAuthManager
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DriveBrowserUiState())
     val uiState: StateFlow<DriveBrowserUiState> = _uiState.asStateFlow()
+
+    private val _pendingConsent = MutableStateFlow<PendingIntent?>(null)
+    val pendingConsent: StateFlow<PendingIntent?> = _pendingConsent.asStateFlow()
+
+    private var hasAttemptedAutoReauth = false
 
     init {
         openBeoskopRoot()
@@ -117,15 +132,65 @@ class DriveBrowserViewModel @Inject constructor(
                     }
                 }
                 is DriveFolderLookupResult.Error -> {
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            folderNotFound = false,
-                            error = lookup.error
-                        )
+                    if (lookup.error is DriveApiError.Unauthorized && !hasAttemptedAutoReauth) {
+                        hasAttemptedAutoReauth = true
+                        requestReauth()
+                    } else {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                folderNotFound = false,
+                                error = lookup.error
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
+
+    fun requestReauth() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            when (val outcome = driveAuthManager.requestAuthorization(useSavedAccount = true)) {
+                is DriveAuthOutcome.Authorized -> {
+                    outcome.email?.let { repository.setDriveConnectedEmail(it) }
+                    retryAfterAuth()
+                }
+                is DriveAuthOutcome.NeedsConsent -> {
+                    _pendingConsent.value = outcome.pendingIntent
+                }
+                is DriveAuthOutcome.Failed -> {
+                    _uiState.update { it.copy(isLoading = false, error = DriveApiError.Unauthorized) }
+                }
+            }
+        }
+    }
+
+    fun consumePendingConsent() {
+        _pendingConsent.value = null
+    }
+
+    fun handleConsentResult(data: Intent?) {
+        viewModelScope.launch {
+            when (val outcome = driveAuthManager.handleConsentResult(data)) {
+                is DriveAuthOutcome.Authorized -> {
+                    outcome.email?.let { repository.setDriveConnectedEmail(it) }
+                    retryAfterAuth()
+                }
+                else -> {
+                    _uiState.update { it.copy(isLoading = false, error = DriveApiError.Unauthorized) }
+                }
+            }
+        }
+    }
+
+    private fun retryAfterAuth() {
+        val currentFolderId = _uiState.value.breadcrumbs.lastOrNull()?.id
+        if (currentFolderId == null) {
+            openBeoskopRoot()
+        } else {
+            loadFolder(currentFolderId)
         }
     }
 
@@ -146,7 +211,12 @@ class DriveBrowserViewModel @Inject constructor(
                     _uiState.update { it.copy(items = res.items, isLoading = false, error = null) }
                 }
                 is DriveListResult.Error -> {
-                    _uiState.update { it.copy(isLoading = false, error = res.error) }
+                    if (res.error is DriveApiError.Unauthorized && !hasAttemptedAutoReauth) {
+                        hasAttemptedAutoReauth = true
+                        requestReauth()
+                    } else {
+                        _uiState.update { it.copy(isLoading = false, error = res.error) }
+                    }
                 }
             }
         }
@@ -215,6 +285,20 @@ fun DriveBrowserScreen(
     viewModel: DriveBrowserViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val pendingConsent by viewModel.pendingConsent.collectAsStateWithLifecycle()
+
+    val consentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        viewModel.handleConsentResult(result.data)
+    }
+
+    LaunchedEffect(pendingConsent) {
+        val pi = pendingConsent ?: return@LaunchedEffect
+        viewModel.consumePendingConsent()
+        consentLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+    }
+
     BackHandler(enabled = state.breadcrumbs.size > 1) {
         viewModel.navigateUp(onExit = onBack)
     }
@@ -327,6 +411,7 @@ fun DriveBrowserScreen(
                 }
 
                 state.error != null -> {
+                    val isUnauthorized = state.error is DriveApiError.Unauthorized
                     val errText = when (state.error) {
                         is DriveApiError.Unauthorized -> stringResource(R.string.drive_error_reauth)
                         is DriveApiError.RestrictedByOwner -> stringResource(R.string.drive_error_restricted)
@@ -344,9 +429,17 @@ fun DriveBrowserScreen(
                             style = MaterialTheme.typography.bodyLarge,
                             textAlign = TextAlign.Center
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        OutlinedButton(onClick = viewModel::retry) {
-                            Text(stringResource(R.string.action_retry))
+                        Spacer(modifier = Modifier.height(14.dp))
+                        if (isUnauthorized) {
+                            GradientActionButton(
+                                text = stringResource(R.string.drive_reconnect),
+                                icon = Icons.Rounded.Cloud,
+                                onClick = viewModel::requestReauth
+                            )
+                        } else {
+                            OutlinedButton(onClick = viewModel::retry) {
+                                Text(stringResource(R.string.action_retry))
+                            }
                         }
                     }
                 }
