@@ -21,17 +21,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BrokenImage
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CollectionsBookmark
+import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -42,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.beoskop.player.R
+import com.beoskop.player.data.db.DownloadStatus
 import com.beoskop.player.data.db.KoleksiWithVideos
 import com.beoskop.player.data.db.SerialWithEpisodes
 import com.beoskop.player.data.db.VideoWithProgress
@@ -68,15 +77,18 @@ fun PosterCard(
     onToggleFavorite: (() -> Unit)? = null,
     selectionMode: Boolean = false,
     isSelected: Boolean = false,
-    onLongClick: (() -> Unit)? = null
+    onLongClick: (() -> Unit)? = null,
+    isOnline: Boolean = true
 ) {
     val video = item.video
     val artworkPath = item.displayArtworkPath
     val shape = RoundedCornerShape(12.dp)
+    val offlineDriveDimmed = video.isDrive && !video.isDownloadedLocal && !isOnline
 
     Column(
         modifier = modifier
             .clip(shape)
+            .alpha(if (offlineDriveDimmed) 0.55f else 1f)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
@@ -201,6 +213,67 @@ fun PosterCard(
                             contentDescription = stringResource(R.string.detail_favorite),
                             tint = if (video.favorit) BeoskopDanger else Color.White.copy(alpha = 0.85f),
                             modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+
+            // Drive status badge (bottom-start) per PRD v1.2 Section 3
+            if (video.isDrive) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(
+                            horizontal = 6.dp,
+                            vertical = if (showProgress && item.progressFraction > 0f) 10.dp else 6.dp
+                        )
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(BeoskopBlack.copy(alpha = 0.78f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    when {
+                        offlineDriveDimmed -> Icon(
+                            imageVector = Icons.Rounded.CloudOff,
+                            contentDescription = stringResource(R.string.drive_need_internet),
+                            tint = BeoskopTextSecondary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        video.statusUnduh == DownloadStatus.COMPLETED -> Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = stringResource(R.string.drive_status_downloaded),
+                            tint = BeoskopSky,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        video.statusUnduh == DownloadStatus.DOWNLOADING -> CircularProgressIndicator(
+                            progress = { video.downloadFraction.coerceIn(0.05f, 1f) },
+                            color = BeoskopSky,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        video.statusUnduh == DownloadStatus.PAUSED -> Icon(
+                            imageVector = Icons.Rounded.PauseCircle,
+                            contentDescription = stringResource(R.string.drive_pause_download),
+                            tint = BeoskopSky,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        video.statusUnduh == DownloadStatus.FAILED -> Icon(
+                            imageVector = Icons.Rounded.Error,
+                            contentDescription = null,
+                            tint = BeoskopDanger,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        video.statusUnduh == DownloadStatus.RESTRICTED -> Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = stringResource(R.string.drive_status_restricted),
+                            tint = BeoskopDanger,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        else -> Icon(
+                            imageVector = Icons.Rounded.Cloud,
+                            contentDescription = stringResource(R.string.drive_status_streaming),
+                            tint = BeoskopSky,
+                            modifier = Modifier.size(15.dp)
                         )
                     }
                 }

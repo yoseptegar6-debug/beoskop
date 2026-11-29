@@ -7,6 +7,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.beoskop.player.ui.detail.DetailScreen
+import com.beoskop.player.ui.drive.DriveBrowserScreen
 import com.beoskop.player.ui.home.HomeScreen
 import com.beoskop.player.ui.koleksi.KoleksiDetailScreen
 import com.beoskop.player.ui.lists.FavoritesScreen
@@ -23,6 +24,7 @@ object Routes {
     const val FAVORITES = "favorites"
     const val WATCHLIST = "watchlist"
     const val HISTORY = "history"
+    const val DRIVE_BROWSER = "drive_browser"
     const val DETAIL = "detail/{videoId}"
     const val SERIAL = "serial/{serialId}"
     const val KOLEKSI = "koleksi/{koleksiId}"
@@ -52,7 +54,14 @@ fun BeoskopNavGraph() {
                 onOpenSearch = { navController.navigate(Routes.SEARCH) },
                 onOpenFavorites = { navController.navigate(Routes.FAVORITES) },
                 onOpenWatchlist = { navController.navigate(Routes.WATCHLIST) },
-                onOpenHistory = { navController.navigate(Routes.HISTORY) }
+                onOpenHistory = { navController.navigate(Routes.HISTORY) },
+                onOpenDriveBrowser = { navController.navigate(Routes.DRIVE_BROWSER) }
+            )
+        }
+
+        composable(Routes.DRIVE_BROWSER) {
+            DriveBrowserScreen(
+                onBack = { navController.popBackStack() }
             )
         }
 

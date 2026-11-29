@@ -16,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         KoleksiEntity::class,
         KoleksiVideoCrossRef::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class BeoskopDatabase : RoomDatabase() {
@@ -58,7 +58,6 @@ abstract class BeoskopDatabase : RoomDatabase() {
 
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                // 1. Extend existing `videos` table without losing any v1.0 data
                 db.execSQL("ALTER TABLE `videos` ADD COLUMN `jenis` TEXT NOT NULL DEFAULT 'film'")
                 db.execSQL("ALTER TABLE `videos` ADD COLUMN `serialId` INTEGER")
                 db.execSQL("ALTER TABLE `videos` ADD COLUMN `musim` INTEGER")
@@ -70,7 +69,6 @@ abstract class BeoskopDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE `videos` ADD COLUMN `jenisDiubahManual` INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_videos_serialId` ON `videos` (`serialId`)")
 
-                // 2. Serials table
                 db.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS `serials` (
@@ -85,7 +83,6 @@ abstract class BeoskopDatabase : RoomDatabase() {
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_serials_judul` ON `serials` (`judul`)")
 
-                // 3. Genres table
                 db.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS `genres` (
@@ -97,7 +94,6 @@ abstract class BeoskopDatabase : RoomDatabase() {
                 )
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_genres_nama` ON `genres` (`nama`)")
 
-                // 4. VideoGenreCrossRef table
                 db.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS `video_genres` (
@@ -112,7 +108,6 @@ abstract class BeoskopDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_video_genres_videoId` ON `video_genres` (`videoId`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_video_genres_genreId` ON `video_genres` (`genreId`)")
 
-                // 5. SerialGenreCrossRef table
                 db.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS `serial_genres` (
@@ -127,7 +122,6 @@ abstract class BeoskopDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_serial_genres_serialId` ON `serial_genres` (`serialId`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_serial_genres_genreId` ON `serial_genres` (`genreId`)")
 
-                // 6. Koleksi table
                 db.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS `koleksi` (
@@ -138,7 +132,6 @@ abstract class BeoskopDatabase : RoomDatabase() {
                     """.trimIndent()
                 )
 
-                // 7. KoleksiVideoCrossRef table
                 db.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS `koleksi_video` (
@@ -154,8 +147,29 @@ abstract class BeoskopDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_koleksi_video_koleksiId` ON `koleksi_video` (`koleksiId`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_koleksi_video_videoId` ON `koleksi_video` (`videoId`)")
 
-                // 8. Seed built-in genres
                 seedBuiltinGenres(db)
+            }
+        }
+
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `videos` ADD COLUMN `sumber` TEXT NOT NULL DEFAULT 'lokal'")
+                db.execSQL("ALTER TABLE `videos` ADD COLUMN `driveFileId` TEXT")
+                db.execSQL("ALTER TABLE `videos` ADD COLUMN `driveFolderId` TEXT")
+                db.execSQL("ALTER TABLE `videos` ADD COLUMN `pathLokal` TEXT")
+                db.execSQL("ALTER TABLE `videos` ADD COLUMN `statusUnduh` TEXT NOT NULL DEFAULT 'tidak_ada'")
+                db.execSQL("ALTER TABLE `videos` ADD COLUMN `ukuranUnduhByte` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `videos` ADD COLUMN `downloadErrorReason` TEXT")
+                db.execSQL("ALTER TABLE `videos` ADD COLUMN `tmdbId` INTEGER")
+                db.execSQL("ALTER TABLE `videos` ADD COLUMN `sinopsis` TEXT")
+                db.execSQL("ALTER TABLE `videos` ADD COLUMN `rating` REAL")
+                db.execSQL("ALTER TABLE `videos` ADD COLUMN `dieditManual` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_videos_driveFileId` ON `videos` (`driveFileId`)")
+
+                db.execSQL("ALTER TABLE `serials` ADD COLUMN `tmdbId` INTEGER")
+                db.execSQL("ALTER TABLE `serials` ADD COLUMN `sinopsis` TEXT")
+                db.execSQL("ALTER TABLE `serials` ADD COLUMN `rating` REAL")
+                db.execSQL("ALTER TABLE `serials` ADD COLUMN `dieditManual` TEXT NOT NULL DEFAULT ''")
             }
         }
     }

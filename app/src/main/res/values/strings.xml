@@ -157,8 +157,70 @@
     <string name="language_system">Ikuti Sistem</string>
     <string name="language_id">Bahasa Indonesia</string>
     <string name="language_en">English</string>
-    <string name="settings_about_version">BEOSKOP v1.1.0</string>
-    <string name="settings_about_desc">Pemutar video lokal 100% offline. Tanpa internet, tanpa akun, dan tanpa iklan.</string>
+    <string name="settings_about_version">BEOSKOP v1.2.0</string>
+    <string name="settings_about_desc">Pemutar video lokal dengan dukungan opsional Google Drive dan metadata TMDB. Data library tetap tersimpan di HP kamu.</string>
+
+    <!-- v1.2 Google Drive -->
+    <string name="drive_section_title">Google Drive (Opsional)</string>
+    <string name="drive_connect">Hubungkan Google Drive</string>
+    <string name="drive_disconnect">Keluar &amp; Cabut Akses</string>
+    <string name="drive_not_connected">Belum terhubung</string>
+    <string name="drive_connected_as">Terhubung: %1$s</string>
+    <string name="drive_add_from_title">Dari Google Drive</string>
+    <string name="drive_add_from_sub">Telusuri folder Drive dan tambahkan video (streaming/unduh)</string>
+    <string name="drive_browser_title">Google Drive</string>
+    <string name="drive_browser_empty">Folder ini tidak berisi video.</string>
+    <string name="drive_add_selected">Tambah (%1$d)</string>
+    <string name="drive_wifi_only_title">Unduh Hanya Lewat Wi-Fi</string>
+    <string name="drive_wifi_only_sub">Lokasi simpan: Movies/Beoskop</string>
+    <string name="drive_download_offline">Unduh untuk Offline</string>
+    <string name="drive_pause_download">Jeda Unduhan</string>
+    <string name="drive_resume_download">Lanjutkan Unduhan</string>
+    <string name="drive_cancel_download">Batalkan</string>
+    <string name="drive_delete_download">Hapus Unduhan Lokal</string>
+    <string name="drive_delete_download_title">Hapus File Unduhan?</string>
+    <string name="drive_delete_download_msg">Hanya file lokal di HP yang dihapus. Video kembali ke mode streaming dan file di Google Drive tidak berubah.</string>
+    <string name="drive_cellular_title">Unduh Menggunakan Kuota Seluler?</string>
+    <string name="drive_cellular_msg">Kamu sedang menggunakan data seluler (ukuran file: %1$s). Tetap lanjutkan mengunduh?</string>
+    <string name="drive_cellular_confirm">Tetap Unduh</string>
+    <string name="drive_need_internet">Butuh internet untuk memutar video Drive yang belum diunduh.</string>
+    <string name="drive_download_channel">Unduhan BEOSKOP</string>
+    <string name="drive_downloading_pct">Mengunduh… %1$d%%</string>
+    <string name="drive_status_downloaded">Tersedia Offline</string>
+    <string name="drive_status_streaming">Streaming Drive</string>
+    <string name="drive_status_restricted">Dibatasi Pemilik</string>
+    <string name="drive_error_restricted">Pemilik file membatasi unduhan file ini di Google Drive.</string>
+    <string name="drive_error_quota">Kuota unduhan file ini habis, coba lagi nanti.</string>
+    <string name="drive_error_not_found">File dihapus atau dipindahkan di Google Drive.</string>
+    <string name="drive_error_reauth">Sesi Google Drive berakhir. Silakan hubungkan ulang di Pengaturan.</string>
+    <string name="drive_error_disconnected">Koneksi terputus. Posisi tontonan kamu sudah tersimpan.</string>
+    <string name="drive_error_stream_http">Gagal streaming dari Drive (izin ditolak atau kuota habis).</string>
+    <string name="drive_error_size_changed">Ukuran file di Drive berubah saat diunduh. Unduhan dibatalkan.</string>
+    <string name="drive_error_size_mismatch">Ukuran file hasil unduhan tidak cocok. Silakan coba lagi.</string>
+    <string name="drive_error_low_storage">Ruang penyimpanan HP tidak cukup untuk mengunduh file ini.</string>
+    <string name="drive_error_save_failed">Gagal menyimpan file unduhan ke Movies/Beoskop.</string>
+    <string name="drive_error_generic">Gagal mengunduh dari Google Drive.</string>
+    <string name="drive_legal_note">Gunakan hanya untuk file yang kamu miliki atau boleh kamu unduh.</string>
+
+    <!-- v1.2 TMDB -->
+    <string name="tmdb_section_title">Metadata TMDB (Opsional)</string>
+    <string name="tmdb_api_key_label">Kunci API TMDB (v3 / Token v4)</string>
+    <string name="tmdb_api_key_hint">Tempel kunci API TMDB gratis kamu di sini</string>
+    <string name="tmdb_api_key_saved">Kunci API TMDB tersimpan terenkripsi</string>
+    <string name="tmdb_language_label">Bahasa Data TMDB</string>
+    <string name="tmdb_autofill">Isi Otomatis TMDB</string>
+    <string name="tmdb_bulk_autofill">Isi Otomatis Massal (TMDB)</string>
+    <string name="tmdb_bulk_confirm_title">Isi Otomatis dari TMDB?</string>
+    <string name="tmdb_bulk_confirm_msg">%1$d video akan diperiksa dan diperbarui metadata kosongnya dari TMDB. Data yang pernah kamu edit manual tidak akan ditimpa.</string>
+    <string name="tmdb_bulk_progress">Memproses %1$d / %2$d…</string>
+    <string name="tmdb_bulk_done">Selesai: %1$d diperbarui, %2$d dilewati.</string>
+    <string name="tmdb_pick_candidate">Pilih Hasil TMDB</string>
+    <string name="tmdb_not_found">Tidak ditemukan di TMDB. Coba cari dengan judul lain:</string>
+    <string name="tmdb_search_manual_hint">Ketik judul lain</string>
+    <string name="tmdb_no_key_msg">Masukkan Kunci API TMDB di Pengaturan untuk mengaktifkan isi otomatis.</string>
+    <string name="tmdb_synopsis">Sinopsis</string>
+    <string name="tmdb_attribution">This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
+    <string name="privacy_summary">Privasi: Data library tetap tersimpan lokal di HP. Hanya permintaan opsional ke Google Drive dan judul/tahun ke TMDB yang keluar saat kamu mengaktifkannya.</string>
 
     <!-- Player -->
     <string name="player_speed_boost">2x Kecepatan</string>

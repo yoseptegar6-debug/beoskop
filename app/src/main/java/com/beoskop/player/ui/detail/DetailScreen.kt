@@ -30,28 +30,37 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.LocalOffer
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -67,6 +76,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,11 +88,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.beoskop.player.R
+import com.beoskop.player.data.db.DownloadStatus
 import com.beoskop.player.data.db.MediaJenis
 import com.beoskop.player.ui.components.GenrePickerSheet
 import com.beoskop.player.ui.components.GlassActionButton
@@ -92,13 +104,16 @@ import com.beoskop.player.ui.theme.BeoskopBlue
 import com.beoskop.player.ui.theme.BeoskopDanger
 import com.beoskop.player.ui.theme.BeoskopPrimaryGradient
 import com.beoskop.player.ui.theme.BeoskopSky
+import com.beoskop.player.ui.theme.BeoskopSuccess
 import com.beoskop.player.ui.theme.BeoskopSurface
 import com.beoskop.player.ui.theme.BeoskopSurfaceBorder
 import com.beoskop.player.ui.theme.BeoskopSurfaceElevated
 import com.beoskop.player.ui.theme.BeoskopTextPrimary
 import com.beoskop.player.ui.theme.BeoskopTextSecondary
 import com.beoskop.player.util.Formatters
+import kotlinx.coroutines.launch
 import java.io.File
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -112,15 +127,23 @@ fun DetailScreen(
     val allSerials by viewModel.allSerials.collectAsStateWithLifecycle()
     val allKoleksi by viewModel.allKoleksi.collectAsStateWithLifecycle()
     val memberKoleksiIds by viewModel.memberKoleksiIds.collectAsStateWithLifecycle()
+    val networkStatus by viewModel.networkStatus.collectAsStateWithLifecycle()
+    val tmdbUiState by viewModel.tmdbUiState.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     var showRenameDialog by remember { mutableStateOf(false) }
     var renameText by remember { mutableStateOf("") }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showDeleteDownloadDialog by remember { mutableStateOf(false) }
+    var showCellularConfirmDialog by remember { mutableStateOf(false) }
     var showGenreSheet by remember { mutableStateOf(false) }
     var showKoleksiSheet by remember { mutableStateOf(false) }
     var showMetadataSheet by remember { mutableStateOf(false) }
+
+    val needInternetText = stringResource(R.string.drive_need_internet)
+    val noTmdbKeyText = stringResource(R.string.tmdb_no_key_msg)
 
     val posterPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -132,6 +155,15 @@ fun DetailScreen(
         if (message != null) {
             snackbarHostState.showSnackbar(message!!)
             viewModel.clearMessage()
+        }
+    }
+
+    fun requestDriveDownload() {
+        val status = viewModel.currentNetworkStatus()
+        when {
+            !status.isOnline -> scope.launch { snackbarHostState.showSnackbar(needInternetText) }
+            status.isCellular -> showCellularConfirmDialog = true
+            else -> viewModel.startDriveDownload(allowCellularOverride = false)
         }
     }
 
@@ -156,6 +188,11 @@ fun DetailScreen(
         val video = current.video
         val artworkPath = current.displayArtworkPath
         val hasProgress = (current.progress?.posisiMs ?: 0L) > 0L && current.progress?.selesai != true
+        val canPlayNow = if (video.isDrive) {
+            video.isDownloadedLocal || networkStatus.isOnline
+        } else {
+            video.fileTersedia
+        }
 
         Column(
             modifier = Modifier
@@ -269,7 +306,12 @@ fun DetailScreen(
                             modifier = Modifier.fillMaxSize()
                         )
                     } else {
-                        Icon(Icons.Rounded.Movie, contentDescription = null, tint = BeoskopSky, modifier = Modifier.size(48.dp))
+                        Icon(
+                            imageVector = if (video.isDrive) Icons.Rounded.Cloud else Icons.Rounded.Movie,
+                            contentDescription = null,
+                            tint = BeoskopSky,
+                            modifier = Modifier.size(48.dp)
+                        )
                     }
                 }
             }
@@ -302,6 +344,32 @@ fun DetailScreen(
                         else stringResource(R.string.detail_kind_film),
                         accent = true
                     )
+                    if (video.isDrive) {
+                        MetadataPill(
+                            if (video.isDownloadedLocal) stringResource(R.string.drive_status_downloaded)
+                            else stringResource(R.string.drive_status_streaming),
+                            accent = true
+                        )
+                    }
+                    video.rating?.takeIf { it > 0f }?.let { r ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0x33FFD700))
+                                .border(1.dp, Color(0x88FFD700), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 9.dp, vertical = 5.dp)
+                        ) {
+                            Icon(Icons.Rounded.Star, contentDescription = null, tint = Color(0xFFFFD700), modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text(
+                                text = String.format(Locale.US, "%.1f", r),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color(0xFFFFD700),
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                     MetadataPill(Formatters.formatExtension(video.namaFile))
                     video.tahun?.let { MetadataPill("$it") }
                     video.negara?.takeIf { it.isNotBlank() }?.let { MetadataPill(it) }
@@ -312,38 +380,52 @@ fun DetailScreen(
                     if (video.ukuranByte > 0L) MetadataPill(Formatters.formatFileSize(video.ukuranByte))
                 }
 
-                // Genres row
+                // Genres
                 if (current.genres.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(10.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        current.genres.forEach { g ->
-                            MetadataPill(g.nama, accent = true)
-                        }
+                        current.genres.forEach { g -> MetadataPill(g.nama, accent = true) }
                     }
                 }
 
-                if (!video.fileTersedia) {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Row(
+                // Synopsis from TMDB
+                if (!video.sinopsis.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(BeoskopDanger.copy(alpha = 0.14f))
-                            .border(1.dp, BeoskopDanger.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .background(BeoskopSurface)
+                            .border(1.dp, BeoskopSurfaceBorder, RoundedCornerShape(12.dp))
+                            .padding(14.dp)
                     ) {
-                        Icon(Icons.Rounded.Warning, contentDescription = null, tint = BeoskopDanger)
-                        Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = stringResource(R.string.detail_missing_warning),
+                            text = stringResource(R.string.tmdb_synopsis),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = BeoskopSky
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = video.sinopsis,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = BeoskopTextPrimary
+                            color = BeoskopTextSecondary
                         )
                     }
+                }
+
+                // Missing local file warning
+                if (!video.isDrive && !video.fileTersedia) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    WarningBanner(text = stringResource(R.string.detail_missing_warning))
+                }
+
+                // Offline Drive warning
+                if (video.isDrive && !video.isDownloadedLocal && !networkStatus.isOnline) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    WarningBanner(text = stringResource(R.string.drive_need_internet))
                 }
 
                 if (hasProgress && current.progress != null) {
@@ -376,14 +458,47 @@ fun DetailScreen(
                 GradientActionButton(
                     text = stringResource(if (hasProgress) R.string.action_continue_watching else R.string.action_watch_now),
                     icon = Icons.Rounded.PlayArrow,
-                    enabled = video.fileTersedia,
+                    enabled = canPlayNow,
                     onClick = { onPlayVideo(video.id) },
                     modifier = Modifier.fillMaxWidth().height(52.dp)
                 )
 
+                // Google Drive Offline Download Section (F23, F24, F25)
+                if (video.isDrive) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    DriveDownloadSection(
+                        status = video.statusUnduh,
+                        downloadedBytes = video.ukuranUnduhByte,
+                        totalBytes = video.ukuranByte,
+                        errorReason = video.downloadErrorReason,
+                        onDownload = { requestDriveDownload() },
+                        onPause = viewModel::pauseDriveDownload,
+                        onCancel = viewModel::cancelDriveDownload,
+                        onDeleteLocal = { showDeleteDownloadDialog = true }
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // v1.1 Quick Action Row: Koleksi & Genre
+                // TMDB Auto-Fill Button (F26)
+                GlassActionButton(
+                    text = stringResource(R.string.tmdb_autofill),
+                    icon = Icons.Rounded.AutoAwesome,
+                    onClick = {
+                        if (!viewModel.hasTmdbApiKey()) {
+                            scope.launch { snackbarHostState.showSnackbar(noTmdbKeyText) }
+                        } else if (!networkStatus.isOnline) {
+                            scope.launch { snackbarHostState.showSnackbar(needInternetText) }
+                        } else {
+                            viewModel.triggerTmdbAutoFill()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Koleksi & Genre
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     GlassActionButton(
                         text = stringResource(R.string.detail_add_to_collection),
@@ -401,7 +516,6 @@ fun DetailScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Edit Info / Kind / Year / Country
                 GlassActionButton(
                     text = stringResource(R.string.detail_edit_metadata),
                     icon = Icons.Rounded.Tune,
@@ -411,7 +525,6 @@ fun DetailScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Poster & Rename
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     GlassActionButton(
                         text = stringResource(R.string.detail_change_poster),
@@ -464,6 +577,199 @@ fun DetailScreen(
         }
     }
 
+    // TMDB Searching / Candidate Picker / Not Found Sheets (F26)
+    when (val tState = tmdbUiState) {
+        is TmdbUiState.Searching -> {
+            AlertDialog(
+                onDismissRequest = {},
+                containerColor = BeoskopSurface,
+                text = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        CircularProgressIndicator(color = BeoskopSky, modifier = Modifier.size(28.dp))
+                        Text("TMDB…", color = BeoskopTextPrimary)
+                    }
+                },
+                confirmButton = {}
+            )
+        }
+
+        is TmdbUiState.PickCandidate -> {
+            var manualSearch by remember { mutableStateOf("") }
+            ModalBottomSheet(
+                onDismissRequest = viewModel::dismissTmdbState,
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                containerColor = BeoskopSurface,
+                contentColor = BeoskopTextPrimary
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(stringResource(R.string.tmdb_pick_candidate), style = MaterialTheme.typography.titleLarge)
+
+                    tState.candidates.forEach { cand ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(BeoskopSurfaceElevated)
+                                .border(1.dp, BeoskopSurfaceBorder, RoundedCornerShape(12.dp))
+                                .clickable { viewModel.selectTmdbCandidate(cand) }
+                                .padding(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(58.dp)
+                                    .aspectRatio(2f / 3f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(BeoskopSurface),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (!cand.posterUrl.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = cand.posterUrl,
+                                        contentDescription = cand.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Icon(Icons.Rounded.Movie, contentDescription = null, tint = BeoskopSky)
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(cand.title, style = MaterialTheme.typography.titleSmall, color = BeoskopTextPrimary)
+                                val sub = buildList {
+                                    cand.year?.let { add("$it") }
+                                    cand.rating?.let { add("★ ${String.format(Locale.US, "%.1f", it)}") }
+                                }.joinToString(" • ")
+                                if (sub.isNotEmpty()) {
+                                    Text(sub, style = MaterialTheme.typography.labelMedium, color = BeoskopSky)
+                                }
+                                if (!cand.overview.isNullOrBlank()) {
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        text = cand.overview,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = BeoskopTextSecondary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = manualSearch,
+                            onValueChange = { manualSearch = it },
+                            placeholder = { Text(stringResource(R.string.tmdb_search_manual_hint)) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                if (manualSearch.isNotBlank()) viewModel.triggerTmdbAutoFill(manualSearch)
+                            }
+                        ) { Text(stringResource(R.string.action_search), color = BeoskopSky) }
+                    }
+                }
+            }
+        }
+
+        is TmdbUiState.NotFound -> {
+            var retryQuery by remember(tState.lastQuery) { mutableStateOf(tState.lastQuery) }
+            AlertDialog(
+                onDismissRequest = viewModel::dismissTmdbState,
+                containerColor = BeoskopSurface,
+                title = { Text(stringResource(R.string.tmdb_autofill), color = BeoskopTextPrimary) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(stringResource(R.string.tmdb_not_found), color = BeoskopTextSecondary)
+                        OutlinedTextField(
+                            value = retryQuery,
+                            onValueChange = { retryQuery = it },
+                            placeholder = { Text(stringResource(R.string.tmdb_search_manual_hint)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            if (retryQuery.isNotBlank()) viewModel.triggerTmdbAutoFill(retryQuery)
+                        }
+                    ) { Text(stringResource(R.string.action_search), color = BeoskopSky, fontWeight = FontWeight.Bold) }
+                },
+                dismissButton = {
+                    TextButton(onClick = viewModel::dismissTmdbState) {
+                        Text(stringResource(R.string.action_close), color = BeoskopTextSecondary)
+                    }
+                }
+            )
+        }
+
+        TmdbUiState.Idle -> Unit
+    }
+
+    // Cellular Data Download Confirmation Dialog (User Answer #4!)
+    if (showCellularConfirmDialog && item != null) {
+        val sizeStr = Formatters.formatFileSize(item!!.video.ukuranByte)
+        AlertDialog(
+            onDismissRequest = { showCellularConfirmDialog = false },
+            containerColor = BeoskopSurface,
+            title = { Text(stringResource(R.string.drive_cellular_title), color = BeoskopTextPrimary) },
+            text = { Text(stringResource(R.string.drive_cellular_msg, sizeStr), color = BeoskopTextSecondary) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showCellularConfirmDialog = false
+                        viewModel.startDriveDownload(allowCellularOverride = true)
+                    }
+                ) { Text(stringResource(R.string.drive_cellular_confirm), color = BeoskopSky, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCellularConfirmDialog = false }) {
+                    Text(stringResource(R.string.action_cancel), color = BeoskopTextSecondary)
+                }
+            }
+        )
+    }
+
+    // Delete Local Drive Download Confirmation Dialog (F24)
+    if (showDeleteDownloadDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDownloadDialog = false },
+            containerColor = BeoskopSurface,
+            title = { Text(stringResource(R.string.drive_delete_download_title), color = BeoskopTextPrimary) },
+            text = { Text(stringResource(R.string.drive_delete_download_msg), color = BeoskopTextSecondary) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteDownloadDialog = false
+                        viewModel.deleteLocalDriveDownload()
+                    }
+                ) { Text(stringResource(R.string.action_delete), color = BeoskopDanger, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDownloadDialog = false }) {
+                    Text(stringResource(R.string.action_cancel), color = BeoskopTextSecondary)
+                }
+            }
+        )
+    }
+
     // Genre Multi-Select Sheet
     if (showGenreSheet) {
         GenrePickerSheet(
@@ -479,7 +785,7 @@ fun DetailScreen(
         )
     }
 
-    // Add to Collections Sheet (F16)
+    // Add to Collections Sheet
     if (showKoleksiSheet) {
         var newColName by remember { mutableStateOf("") }
         ModalBottomSheet(
@@ -498,10 +804,7 @@ fun DetailScreen(
             ) {
                 Text(stringResource(R.string.detail_add_to_collection), style = MaterialTheme.typography.titleLarge)
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = newColName,
                         onValueChange = { newColName = it },
@@ -546,7 +849,7 @@ fun DetailScreen(
         }
     }
 
-    // Metadata & Kind Editor Sheet (F13 + F18)
+    // Metadata & Kind Editor Sheet
     if (showMetadataSheet && item != null) {
         val v = item!!.video
         var isSerial by remember(v) { mutableStateOf(v.jenis == MediaJenis.SERIAL) }
@@ -729,6 +1032,167 @@ fun DetailScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun DriveDownloadSection(
+    status: String,
+    downloadedBytes: Long,
+    totalBytes: Long,
+    errorReason: String?,
+    onDownload: () -> Unit,
+    onPause: () -> Unit,
+    onCancel: () -> Unit,
+    onDeleteLocal: () -> Unit
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(BeoskopSurface)
+            .border(1.dp, BeoskopSurfaceBorder, RoundedCornerShape(14.dp))
+            .padding(14.dp)
+    ) {
+        when (status) {
+            DownloadStatus.COMPLETED -> {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = BeoskopSuccess)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.drive_status_downloaded),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = BeoskopSuccess
+                    )
+                }
+                OutlinedButton(
+                    onClick = onDeleteLocal,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = BeoskopDanger),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().height(46.dp)
+                ) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.drive_delete_download))
+                }
+            }
+
+            DownloadStatus.DOWNLOADING -> {
+                val frac = if (totalBytes > 0L) (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+                val pct = (frac * 100).toInt()
+                Text(
+                    text = "${stringResource(R.string.drive_downloading_pct, pct)} (${Formatters.formatFileSize(downloadedBytes)} / ${Formatters.formatFileSize(totalBytes)})",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = BeoskopSky
+                )
+                LinearProgressIndicator(
+                    progress = { frac },
+                    color = BeoskopBlue,
+                    trackColor = BeoskopSurfaceBorder,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    GlassActionButton(
+                        text = stringResource(R.string.drive_pause_download),
+                        icon = Icons.Rounded.Pause,
+                        onClick = onPause,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedButton(
+                        onClick = onCancel,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = BeoskopDanger),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).height(48.dp)
+                    ) {
+                        Text(stringResource(R.string.drive_cancel_download))
+                    }
+                }
+            }
+
+            DownloadStatus.PAUSED -> {
+                val frac = if (totalBytes > 0L) (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+                Text(
+                    text = "${Formatters.formatFileSize(downloadedBytes)} / ${Formatters.formatFileSize(totalBytes)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = BeoskopTextSecondary
+                )
+                LinearProgressIndicator(
+                    progress = { frac },
+                    color = BeoskopSky,
+                    trackColor = BeoskopSurfaceBorder,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    GradientActionButton(
+                        text = stringResource(R.string.drive_resume_download),
+                        icon = Icons.Rounded.Download,
+                        onClick = onDownload,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedButton(
+                        onClick = onCancel,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = BeoskopDanger),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.height(48.dp)
+                    ) {
+                        Text(stringResource(R.string.drive_cancel_download))
+                    }
+                }
+            }
+
+            DownloadStatus.RESTRICTED -> {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = BeoskopDanger)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = errorReason ?: stringResource(R.string.drive_error_restricted),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = BeoskopDanger
+                    )
+                }
+            }
+
+            DownloadStatus.FAILED -> {
+                Text(
+                    text = errorReason ?: stringResource(R.string.drive_error_generic),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = BeoskopDanger
+                )
+                GlassActionButton(
+                    text = stringResource(R.string.action_retry),
+                    icon = Icons.Rounded.Download,
+                    onClick = onDownload,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            else -> {
+                GlassActionButton(
+                    text = stringResource(R.string.drive_download_offline),
+                    icon = Icons.Rounded.Download,
+                    onClick = onDownload,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WarningBanner(text: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(BeoskopDanger.copy(alpha = 0.14f))
+            .border(1.dp, BeoskopDanger.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Rounded.Warning, contentDescription = null, tint = BeoskopDanger)
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(text = text, style = MaterialTheme.typography.bodyMedium, color = BeoskopTextPrimary)
     }
 }
 

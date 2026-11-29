@@ -111,9 +111,12 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import com.beoskop.player.data.drive.DriveStreamingDataSource
 import com.beoskop.player.data.model.SubtitleStyle
 import com.beoskop.player.ui.theme.BeoskopBlack
 import com.beoskop.player.ui.theme.BeoskopBlue
@@ -205,11 +208,19 @@ fun PlayerScreen(
         }
     }
 
-    // Create ExoPlayer once
+    // Create ExoPlayer once with Drive OAuth OkHttpDataSource + local DefaultDataSource support
     val exoPlayer = remember {
-        ExoPlayer.Builder(context).build().apply {
-            playWhenReady = true
-        }
+        val driveHttpFactory = DriveStreamingDataSource.createFactory(
+            baseClient = viewModel.okHttpClient,
+            authManager = viewModel.driveAuthManager
+        )
+        val combinedFactory = DefaultDataSource.Factory(context, driveHttpFactory)
+        ExoPlayer.Builder(context)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(combinedFactory))
+            .build()
+            .apply {
+                playWhenReady = true
+            }
     }
 
     // Immersive landscape mode + brightness restore + screen-on lifecycle
@@ -339,7 +350,15 @@ fun PlayerScreen(
 
             override fun onPlayerError(error: PlaybackException) {
                 isBuffering = false
+                // Save current position immediately if connection drops mid-stream (PRD F22)
+                val dur = exoPlayer.duration
+                if (dur > 0L) viewModel.saveProgress(exoPlayer.currentPosition, dur)
                 playbackError = when (error.errorCode) {
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
+                        context.getString(R.string.drive_error_disconnected)
+                    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
+                        context.getString(R.string.drive_error_stream_http)
                     PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
                     PlaybackException.ERROR_CODE_DECODING_FAILED,
                     PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ->
@@ -369,12 +388,18 @@ fun PlayerScreen(
     var hasLoadedInitialPosition by remember { mutableStateOf(false) }
     LaunchedEffect(
         loadState.isReadyToInit,
-        loadState.videoWithProgress?.video?.uri,
+        loadState.resolvedMediaUri,
+        loadState.offlineBlocked,
         loadState.activeExternalSubtitle?.preparedUri
     ) {
         if (!loadState.isReadyToInit) return@LaunchedEffect
+        if (loadState.offlineBlocked) {
+            isBuffering = false
+            playbackError = context.getString(R.string.drive_need_internet)
+            return@LaunchedEffect
+        }
         val item = loadState.videoWithProgress ?: return@LaunchedEffect
-        val videoUri = Uri.parse(item.video.uri)
+        val videoUri = loadState.resolvedMediaUri ?: return@LaunchedEffect
 
         val resumePos = if (!hasLoadedInitialPosition) {
             hasLoadedInitialPosition = true

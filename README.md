@@ -1,84 +1,64 @@
-# BEOSKOP — Pemutar Video Lokal Android (v1.1.0)
+# BEOSKOP — Pemutar Video Lokal, Google Drive & Metadata TMDB (v1.2.0)
 
-**BEOSKOP** adalah aplikasi pemutar video lokal Android **100% offline** (tanpa internet, tanpa akun, tanpa iklan) dengan tampilan perpustakaan sinematik bergaya hitam-biru elektrik (`#000000`, `#0F1218`, `#1E6BFF`, `#5AA9FF`) dan tipografi **Plus Jakarta Sans**.
-
----
-
-## Yang Baru di v1.1.0 — Perpustakaan & Koleksi
-
-- **Film & Serial Terpisah Otomatis (F13)**: Deteksi otomatis pola nama file (`S01E02`, `1x02`, `Season 1 Episode 2`, `(2021)`, dll.) tanpa mengubah nama file asli. Episode serial digabung ke dalam satu poster dengan layar **Detail Serial** (tab Musim, daftar Episode & progres), **Auto-Next Episode** dengan hitung mundur 5 detik yang bisa dibatalkan, serta opsi ubah jenis/gabung/pisah manual.
-- **Pencarian & Pengurutan (F12)**: Layar Pencarian penuh yang mencari berdasarkan judul, nama file, genre, dan nama koleksi — hasil dikelompokkan menjadi **Film**, **Serial**, dan **Koleksi** serta menyimpan 10 pencarian terakhir. Pengurutan: *Judul A–Z*, *Terbaru Ditambahkan*, *Terakhir Ditonton*, dan *Tahun*.
-- **Favorit (F14) & Daftar Tonton (F15)**: Tombol hati di kartu & detail + tombol bookmark terpisah (item Daftar Tonton tetap tersimpan sampai dihapus manual).
-- **Koleksi Buatan Sendiri (F16)**: Buat, ganti nama, hapus koleksi, tambah banyak video sekaligus, satu video bisa masuk banyak koleksi, sampul otomatis memakai poster video pertama.
-- **Riwayat Tontonan (F17)**: Daftar video yang pernah diputar beserta progres (ditandai selesai pada `>= 90%`), bisa hapus satu item atau seluruh riwayat.
-- **Genre, Tahun, & Negara Manual + Edit Massal (F18)**: 21 genre bawaan + tambah genre kustom, multi-genre per video/serial (episode mewarisi genre serialnya), filter Genre/Tahun/Negara, baris genre dinamis di Beranda (minimal 3 video), dan **Edit Genre Massal** untuk banyak video sekaligus.
-- **Bahasa Indonesia & Inggris (F19)**: Mengikuti bahasa sistem secara default dan dapat diganti langsung di **Lainnya → Bahasa Aplikasi**.
-- **Migrasi Database Aman (v1 → v2)**: Cadangan otomatis `beoskop_v1_backup.db` + `Migration(1, 2)` menjaga seluruh library, poster, dan posisi tonton pengguna v1.0 tetap utuh.
+**BEOSKOP** adalah aplikasi pemutar video Android bergaya sinematik modern bertema **hitam-biru elektrik** (`#000000`, `#0F1218`, `#1E6BFF`, `#5AA9FF`) dengan tipografi **Plus Jakarta Sans**. Tanpa login Google Drive dan tanpa kunci TMDB, BEOSKOP tetap bekerja **100% lokal** seperti v1.1.
 
 ---
 
-## Navigasi 5 Tab
-1. **Beranda**: Full-bleed swipeable Hero Carousel, baris *Lanjut Menonton*, *Baru Ditambahkan*, *Favorit*, dan baris dinamis tiap genre (`>= 3` video).
-2. **Film**: Grid poster film 2:3 dengan filter *Genre*, *Tahun*, *Negara*, menu *Urutkan*, dan mode *Edit Genre Massal*.
-3. **Serial**: Grid poster serial terkelompok dengan filter, pengurutan, dan layar Detail Serial per musim/episode.
-4. **Koleksi**: Grid sampul koleksi buatan sendiri + tombol *Koleksi Baru*.
-5. **Lainnya**: Akses cepat *Daftar Tonton*, *Favorit*, *Riwayat Tontonan*, aksi impor/pindai, serta seluruh *Pengaturan* (Folder SAF, MediaStore, Pemutaran, Subtitle, Bahasa, Tentang BEOSKOP).
+## Yang Baru di v1.2.0 — Google Drive & Metadata TMDB
+
+### Google Drive (Opsional — F20 s.d. F25)
+- **Hubungkan / Keluar Google Drive (F20)**: Login hanya dari **Lainnya → Pengaturan** via Google Authorization API (`drive.readonly`). Sebelum terhubung, tidak ada elemen Drive yang tampil selain tombol *Hubungkan*. Tombol *Keluar* mencabut akses token secara penuh.
+- **Jelajahi Folder Drive & Tambah Video (F21)**: Telusuri folder Drive dan pilih satu atau banyak video sekaligus. Video masuk library dengan lencana awan tanpa mengunduh file terlebih dahulu. File subtitle `.srt`/`.vtt` di folder Drive yang sama dengan nama file cocok ketat otomatis terbaca.
+- **Streaming Drive dengan Seek & Auto-Refresh Token (F22)**: Streaming langsung lewat Media3 OkHttp dengan dukungan `Range` seek dan pembaruan token otomatis pada HTTP 401 (aman untuk film > 1 jam). Jika koneksi putus, posisi tonton tersimpan otomatis.
+- **Unduh Offline Latar Belakang & Konfirmasi Kuota (F23)**: Menggunakan WorkManager Foreground Service dengan notifikasi progres, jeda & lanjutkan dari byte terakhir (`.part` + header `Range`), cek ruang kosong, verifikasi ukuran file, dan disimpan ke **`Movies/Beoskop`** (Android 10+). Dilengkapi **dialog konfirmasi kuota seluler** (*Tetap Unduh / Batal*) jika terdeteksi memakai data seluler!
+- **Hapus Unduhan Lokal (F24)** & **Penanganan File Dibatasi (F25)**: Menghapus file lokal mengembalikan video ke mode streaming tanpa menyentuh file Drive. Pembatasan pemilik / kuota 403 menampilkan penjelasan akurat tanpa mencoba menembus pembatasan.
+
+### Metadata Otomatis TMDB (Opsional — F26 s.d. F27)
+- **Isi Otomatis Per Video & Massal (F26)**: Mengisi poster (diunduh & disimpan lokal), genre (dipetakan ke 21 genre bawaan atau dibuat otomatis), tahun, negara, rating, dan sinopsis dari TMDB API v3 (`id-ID` / `en-US`).
+- **Kandidat & Perlindungan Data Manual**: Jika ada beberapa kandidat, tampil hingga 3 kandidat berposter untuk dipilih. Data yang pernah kamu edit manual (`diedit_manual`) **tidak pernah ditimpa**.
+- **Kunci API Terenkripsi & Atribusi (F27)**: Kunci API TMDB disimpan terenkripsi dengan **Android Keystore AES-256-GCM** (atau dapat ditanam saat build lewat `TMDB_API_KEY=...` di `local.properties`). Halaman Tentang memuat atribusi resmi TMDB dan ringkasan privasi.
+
+### Migrasi Database Aman (v1 → v2 → v3)
+- Backup otomatis sebelum migrasi + `Migration(1, 2)` & `Migration(2, 3)` menjaga seluruh library, poster, koleksi, favorit, dan progres tonton dari versi sebelumnya tetap utuh.
 
 ---
 
-## Pemutar Video Lengkap (Media3 ExoPlayer)
-- Mendukung MP4, MKV, WebM, AVI, MOV, M4V, 3GP, dan format lain yang didukung Media3.
-- Layar penuh immersive landscape, layar tetap menyala selama diputar, kontrol hilang otomatis 3 detik.
-- **Gesture**: geser kiri (kecerahan jendela aplikasi), geser kanan (volume media sistem), ketuk 2x kiri/kanan (mundur/maju), tahan lama (`2x` speed), ketuk sekali (kontrol).
-- Kecepatan `0.5x`–`2x` dengan pitch audio tetap normal.
-- **Subtitle**: auto-detect `.srt`/`.vtt` di folder SAF yang sama, pilih manual, trek tertanam MKV/MP4, ukuran, gaya, dan delay (ms).
-- **Auto-Next Episode**: hitung mundur 5 detik (bisa dibatalkan) ke episode berikutnya; kembali ke Detail Serial setelah episode terakhir selesai.
+## Panduan Konfigurasi Opsional (v1.2)
+
+### 1. Mengaktifkan Metadata TMDB
+1. Buat akun gratis di https://www.themoviedb.org/ lalu ambil **API Key (v3)** atau **API Read Access Token (v4)** di *Settings → API*.
+2. Di aplikasi BEOSKOP, buka **Lainnya → Metadata TMDB**, tempel kunci API lalu ketuk **Simpan**.
+   - *(Opsional untuk build APK keluarga/pribadi)*: Tambahkan `TMDB_API_KEY=kunci_kamu` di file `local.properties` sebelum build agar kunci otomatis terisi di APK tanpa pernah ter-commit ke GitHub.
+
+### 2. Mengaktifkan Google Drive (Pemakaian Pribadi / Keluarga)
+1. Buka **Google Cloud Console** → buat proyek → aktifkan **Google Drive API**.
+2. Buka **OAuth consent screen** → pilih *External* (status *Testing*) → tambahkan email Google kamu, keluarga, dan pacar pada **Test users** → tambahkan scope `https://www.googleapis.com/auth/drive.readonly`.
+3. Buka **Credentials → Create Credentials → OAuth client ID → Android**:
+   - **Package name**: `com.beoskop.player.debug` *(atau `com.beoskop.player` untuk release)*
+   - **SHA-1 certificate fingerprint** (keystore debug):
+     ```text
+     3A:70:76:1D:E8:9E:3C:36:C1:70:43:DF:BA:35:EF:D6:8E:4B:69:5D
+     ```
+4. Buka BEOSKOP → **Lainnya → Google Drive → Hubungkan Google Drive**.
 
 ---
 
-## Panduan Pemasangan (Install APK di HP Android)
+## Panduan Pemasangan & Build
 
-> Memerlukan **Android 8.0 (API 26)** atau lebih baru (ditargetkan untuk **Android 16 / API 36**). Pengguna v1.0 dapat langsung memperbarui tanpa menghapus aplikasi lama — seluruh data library, poster, dan progres akan bermigrasi otomatis.
+### Unduh APK dari GitHub Releases
+Buka https://github.com/yoseptegar6-debug/beoskop/releases lalu unduh **`BEOSKOP-v1.2.0-debug.apk`** (versi `v1.1.0` juga tetap tersedia). Pengguna v1.1 dapat langsung **Update** tanpa menghapus aplikasi lama.
 
-### Cara 1: Unduh dari GitHub Releases (Paling Mudah)
-1. Buka halaman **Releases**: https://github.com/yoseptegar6-debug/beoskop/releases
-2. Unduh file `BEOSKOP-v1.1.0-debug.apk` ke HP Android kamu.
-3. Buka file APK dari File Manager / browser lalu ketuk **Install / Update**.
-
-### Cara 2: Pasang via Kabel USB (`adb`)
+### Build dari Source Code
 ```bash
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+git clone https://github.com/yoseptegar6-debug/beoskop.git
+cd beoskop
+# Isi local.properties dengan sdk.dir (dan opsional TMDB_API_KEY=...)
+.\gradlew.bat assembleDebug testDebugUnitTest
 ```
 
 ---
 
-## Panduan Build dari Source Code (Developer)
-
-### Prasyarat
-- **JDK 17** (mis. Eclipse Temurin 17)
-- **Android SDK** (`compileSdk 36`, `build-tools 35.0.0` / `36.0.0`, `platform-tools`)
-
-### Langkah Build
-1. Clone repositori:
-   ```bash
-   git clone https://github.com/yoseptegar6-debug/beoskop.git
-   cd beoskop
-   ```
-2. Buat file `local.properties` di root proyek:
-   ```properties
-   sdk.dir=C\:\\Users\\<NamaUser>\\AppData\\Local\\Android\\Sdk
-   ```
-3. Build APK & jalankan unit test:
-   ```powershell
-   .\gradlew.bat assembleDebug testDebugUnitTest
-   ```
-4. Hasil APK: `app/build/outputs/apk/debug/app-debug.apk`
-
----
-
-## Stack Teknis
-- **Kotlin**, **Jetpack Compose (Material 3)**, font lokal **Plus Jakarta Sans**
-- **AndroidX Media3 ExoPlayer 1.6.1**
-- **Room 2.7.1 (SQLite, schema v2 dengan `Migration(1, 2)`)** + **Jetpack DataStore 1.1.4**
-- **Coil 2.7.0**, **Hilt 2.56.1**, **Coroutines & Flow**
-- **Privasi**: **Tanpa izin `INTERNET`** (100% offline)
+## Privasi & Atribusi
+- Data library, poster lokal, dan riwayat tontonan tetap disimpan di HP kamu.
+- Aplikasi hanya mengirim permintaan ke **Google Drive** (jika kamu login) dan judul/tahun ke **TMDB** (jika kamu menggunakan Isi Otomatis).
+- *This product uses the TMDB API but is not endorsed or certified by TMDB.*

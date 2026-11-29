@@ -12,7 +12,9 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import okhttp3.OkHttpClient
 import java.io.File
+import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
 @Module
@@ -22,13 +24,16 @@ object AppModule {
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): BeoskopDatabase {
-        backupDatabaseBeforeV2Migration(context)
+        backupDatabaseBeforeMigration(context)
         return Room.databaseBuilder(
             context,
             BeoskopDatabase::class.java,
             "beoskop.db"
         )
-            .addMigrations(BeoskopDatabase.MIGRATION_1_2)
+            .addMigrations(
+                BeoskopDatabase.MIGRATION_1_2,
+                BeoskopDatabase.MIGRATION_2_3
+            )
             .addCallback(object : RoomDatabase.Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
                     super.onCreate(db)
@@ -47,22 +52,31 @@ object AppModule {
     @Singleton
     fun provideVideoDao(database: BeoskopDatabase): VideoDao = database.videoDao()
 
-    /**
-     * Safety backup of v1.0 database file prior to v1 -> v2 migration (per PRD v1.1 Risk #2).
-     */
-    private fun backupDatabaseBeforeV2Migration(context: Context) {
+    @Provides
+    @Singleton
+    fun provideOkHttpClient(): OkHttpClient {
+        return OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
+
+    private fun backupDatabaseBeforeMigration(context: Context) {
         runCatching {
             val dbFile = context.getDatabasePath("beoskop.db")
             if (!dbFile.exists()) return
-            val backupFile = File(dbFile.parentFile, "beoskop_v1_backup.db")
-            if (backupFile.exists()) return
             val version = SQLiteDatabase.openDatabase(
                 dbFile.absolutePath,
                 null,
                 SQLiteDatabase.OPEN_READONLY
             ).use { it.version }
-            if (version < 2) {
-                dbFile.copyTo(backupFile, overwrite = false)
+            if (version < 3) {
+                val backupFile = File(dbFile.parentFile, "beoskop_v${version}_backup.db")
+                if (!backupFile.exists()) {
+                    dbFile.copyTo(backupFile, overwrite = false)
+                }
             }
         }
     }

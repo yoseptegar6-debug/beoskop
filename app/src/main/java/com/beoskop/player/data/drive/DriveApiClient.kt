@@ -1,0 +1,283 @@
+package com.beoskop.player.data.drive
+
+import android.content.Context
+import android.net.Uri
+import androidx.media3.common.MimeTypes
+import com.beoskop.player.data.scanner.ExternalSubtitleFile
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.util.Locale
+import javax.inject.Inject
+import javax.inject.Singleton
+
+data class DriveItem(
+    val id: String,
+    val name: String,
+    val mimeType: String,
+    val isFolder: Boolean,
+    val sizeBytes: Long,
+    val durationMs: Long,
+    val width: Int,
+    val height: Int,
+    val canDownload: Boolean,
+    val parentFolderId: String?
+)
+
+sealed interface DriveListResult {
+    data class Success(val items: List<DriveItem>) : DriveListResult
+    data class Error(val error: DriveApiError) : DriveListResult
+}
+
+@Singleton
+class DriveApiClient @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val okHttpClient: OkHttpClient,
+    private val authManager: DriveAuthManager
+) {
+    private val driveSubCacheDir: File
+        get() = File(context.cacheDir, "drive_subtitles").apply { mkdirs() }
+
+    private val videoExtensions = setOf(
+        "mp4", "mkv", "webm", "avi", "mov", "m4v", "3gp", "ts", "flv", "wmv", "mpg", "mpeg"
+    )
+
+    fun mediaDownloadUrl(driveFileId: String): String {
+        return "https://www.googleapis.com/drive/v3/files/$driveFileId?alt=media"
+    }
+
+    suspend fun listFolder(folderId: String = "root"): DriveListResult = withContext(Dispatchers.IO) {
+        val query = "'$folderId' in parents and trashed = false and " +
+            "(mimeType = 'application/vnd.google-apps.folder' or mimeType contains 'video/' or name contains '.mkv' or name contains '.mp4' or name contains '.avi')"
+
+        val url = "https://www.googleapis.com/drive/v3/files".toHttpUrl().newBuilder()
+            .addQueryParameter("q", query)
+            .addQueryParameter("fields", "files(id,name,mimeType,size,videoMediaMetadata,capabilities(canDownload),parents)")
+            .addQueryParameter("orderBy", "folder,name")
+            .addQueryParameter("pageSize", "200")
+            .addQueryParameter("supportsAllDrives", "true")
+            .addQueryParameter("includeItemsFromAllDrives", "true")
+            .build()
+            .toString()
+
+        when (val res = executeAuthorizedJsonGet(url)) {
+            is RawJsonResult.Failure -> DriveListResult.Error(res.error)
+            is RawJsonResult.Success -> {
+                val files = res.json.optJSONArray("files")
+                val list = buildList {
+                    if (files != null) {
+                        for (i in 0 until files.length()) {
+                            val obj = files.optJSONObject(i) ?: continue
+                            val item = parseDriveItem(obj, fallbackParent = folderId) ?: continue
+                            if (item.isFolder || isVideo(item.name, item.mimeType)) {
+                                add(item)
+                            }
+                        }
+                    }
+                }
+                DriveListResult.Success(list)
+            }
+        }
+    }
+
+    suspend fun getFileMetadata(driveFileId: String): Result<DriveItem> = withContext(Dispatchers.IO) {
+        val url = "https://www.googleapis.com/drive/v3/files/$driveFileId".toHttpUrl().newBuilder()
+            .addQueryParameter("fields", "id,name,mimeType,size,videoMediaMetadata,capabilities(canDownload),parents")
+            .addQueryParameter("supportsAllDrives", "true")
+            .build()
+            .toString()
+
+        when (val res = executeAuthorizedJsonGet(url)) {
+            is RawJsonResult.Failure -> Result.failure(DriveException(res.error))
+            is RawJsonResult.Success -> {
+                val item = parseDriveItem(res.json, fallbackParent = null)
+                if (item != null) Result.success(item) else Result.failure(IllegalStateException("Invalid Drive metadata"))
+            }
+        }
+    }
+
+    /**
+     * Strictly matches .srt / .vtt subtitles in the SAME Drive folder whose stem matches this exact video
+     * (exact stem match or stem + '.' language suffix like Movie.id.srt) so subtitles never leak to other videos!
+     */
+    suspend fun fetchStrictMatchingSubtitles(
+        driveFolderId: String?,
+        videoFileName: String
+    ): List<ExternalSubtitleFile> = withContext(Dispatchers.IO) {
+        if (driveFolderId.isNullOrBlank()) return@withContext emptyList()
+        val videoStemLower = videoFileName.substringBeforeLast('.', videoFileName).lowercase(Locale.US)
+        if (videoStemLower.isBlank()) return@withContext emptyList()
+
+        val query = "'$driveFolderId' in parents and trashed = false and (name contains '.srt' or name contains '.vtt')"
+        val url = "https://www.googleapis.com/drive/v3/files".toHttpUrl().newBuilder()
+            .addQueryParameter("q", query)
+            .addQueryParameter("fields", "files(id,name,mimeType)")
+            .addQueryParameter("pageSize", "100")
+            .addQueryParameter("supportsAllDrives", "true")
+            .addQueryParameter("includeItemsFromAllDrives", "true")
+            .build()
+            .toString()
+
+        val json = when (val res = executeAuthorizedJsonGet(url)) {
+            is RawJsonResult.Success -> res.json
+            is RawJsonResult.Failure -> return@withContext emptyList()
+        }
+
+        val files = json.optJSONArray("files") ?: return@withContext emptyList()
+        val token = authManager.getAccessToken() ?: return@withContext emptyList()
+        val matched = mutableListOf<ExternalSubtitleFile>()
+
+        for (i in 0 until files.length()) {
+            val obj = files.optJSONObject(i) ?: continue
+            val subId = obj.optString("id")
+            val subName = obj.optString("name")
+            val ext = subName.substringAfterLast('.', "").lowercase(Locale.US)
+            if (ext != "srt" && ext != "vtt") continue
+
+            val subStemLower = subName.substringBeforeLast('.', subName).lowercase(Locale.US)
+            // Strict per-video matching: exact basename or basename.<lang> (e.g., Film.id.srt)
+            if (subStemLower != videoStemLower && !subStemLower.startsWith("$videoStemLower.")) {
+                continue
+            }
+
+            val cachedFile = File(driveSubCacheDir, "dsub_${subId}.$ext")
+            val downloaded = if (cachedFile.exists() && cachedFile.length() > 0L) {
+                true
+            } else {
+                downloadSmallFile(subId, token, cachedFile)
+            }
+            if (downloaded) {
+                val mime = if (ext == "vtt") MimeTypes.TEXT_VTT else MimeTypes.APPLICATION_SUBRIP
+                matched.add(
+                    ExternalSubtitleFile(
+                        uri = Uri.fromFile(cachedFile),
+                        displayName = subName,
+                        mimeType = mime
+                    )
+                )
+            }
+        }
+        matched
+    }
+
+    private fun downloadSmallFile(fileId: String, token: String, dest: File): Boolean {
+        return runCatching {
+            val req = Request.Builder()
+                .url(mediaDownloadUrl(fileId))
+                .header("Authorization", "Bearer $token")
+                .get()
+                .build()
+            okHttpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use false
+                val body = resp.body ?: return@use false
+                body.byteStream().use { input ->
+                    FileOutputStream(dest).use { output -> input.copyTo(output) }
+                }
+                dest.exists() && dest.length() > 0L
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun parseDriveItem(obj: JSONObject, fallbackParent: String?): DriveItem? {
+        val id = obj.optString("id")
+        val name = obj.optString("name")
+        if (id.isBlank() || name.isBlank()) return null
+        val mime = obj.optString("mimeType")
+        val isFolder = mime == "application/vnd.google-apps.folder"
+        val size = obj.optString("size").toLongOrNull() ?: 0L
+        val videoMeta = obj.optJSONObject("videoMediaMetadata")
+        val durationMs = videoMeta?.optString("durationMillis")?.toLongOrNull() ?: 0L
+        val width = videoMeta?.optInt("width", 0) ?: 0
+        val height = videoMeta?.optInt("height", 0) ?: 0
+        val canDownload = obj.optJSONObject("capabilities")?.optBoolean("canDownload", true) ?: true
+        val parent = obj.optJSONArray("parents")?.optString(0)?.takeIf { it.isNotBlank() } ?: fallbackParent
+
+        return DriveItem(
+            id = id,
+            name = name,
+            mimeType = mime,
+            isFolder = isFolder,
+            sizeBytes = size,
+            durationMs = durationMs,
+            width = width,
+            height = height,
+            canDownload = canDownload,
+            parentFolderId = parent
+        )
+    }
+
+    private fun isVideo(name: String, mimeType: String): Boolean {
+        if (mimeType.startsWith("video/")) return true
+        val ext = name.substringAfterLast('.', "").lowercase(Locale.US)
+        return ext in videoExtensions
+    }
+
+    private sealed interface RawJsonResult {
+        data class Success(val json: JSONObject) : RawJsonResult
+        data class Failure(val error: DriveApiError) : RawJsonResult
+    }
+
+    private suspend fun executeAuthorizedJsonGet(url: String): RawJsonResult {
+        var token = authManager.getAccessToken(forceRefresh = false)
+            ?: return RawJsonResult.Failure(DriveApiError.Unauthorized)
+        var didRefresh401 = false
+        var attempt = 0
+
+        while (attempt < 5) {
+            attempt++
+            val req = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer $token")
+                .header("Accept", "application/json")
+                .get()
+                .build()
+
+            val response = try {
+                okHttpClient.newCall(req).execute()
+            } catch (err: Throwable) {
+                if (attempt < 5) {
+                    delay(500L * (1 shl (attempt - 1)))
+                    continue
+                }
+                return RawJsonResult.Failure(DriveApiError.Other(0, err.localizedMessage ?: "Network error"))
+            }
+
+            val code = response.code
+            val isSuccess = response.isSuccessful
+            val body = try {
+                response.body?.string()
+            } finally {
+                response.close()
+            }
+
+            if (isSuccess && !body.isNullOrBlank()) {
+                return RawJsonResult.Success(JSONObject(body))
+            }
+            val parsed = DriveErrorParser.parse(code, body)
+            if (parsed is DriveApiError.Unauthorized && !didRefresh401) {
+                didRefresh401 = true
+                val fresh = authManager.getAccessToken(forceRefresh = true)
+                if (!fresh.isNullOrBlank()) {
+                    token = fresh
+                    continue
+                }
+                return RawJsonResult.Failure(DriveApiError.Unauthorized)
+            }
+            if (parsed is DriveApiError.Retryable && attempt < 5) {
+                delay(750L * (1 shl (attempt - 1)))
+                continue
+            }
+            return RawJsonResult.Failure(parsed)
+        }
+        return RawJsonResult.Failure(DriveApiError.Retryable(503))
+    }
+}
+
+class DriveException(val error: DriveApiError) : Exception(error.toString())

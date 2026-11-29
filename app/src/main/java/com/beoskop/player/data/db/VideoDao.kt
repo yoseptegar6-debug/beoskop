@@ -73,6 +73,9 @@ interface VideoDao {
     @Query("SELECT * FROM videos WHERE uri = :uri LIMIT 1")
     suspend fun getVideoByUri(uri: String): VideoEntity?
 
+    @Query("SELECT * FROM videos WHERE driveFileId = :driveFileId LIMIT 1")
+    suspend fun getVideoByDriveFileId(driveFileId: String): VideoEntity?
+
     @Query("SELECT * FROM videos")
     suspend fun getAllVideoEntities(): List<VideoEntity>
 
@@ -106,6 +109,74 @@ interface VideoDao {
 
     @Query("UPDATE videos SET tahun = :year, negara = :country WHERE id = :id")
     suspend fun updateYearAndCountry(id: Long, year: Int?, country: String?)
+
+    @Query("UPDATE videos SET dieditManual = :flags WHERE id = :id")
+    suspend fun updateManualEditFlags(id: Long, flags: String)
+
+    @Query("UPDATE serials SET dieditManual = :flags WHERE id = :serialId")
+    suspend fun updateSerialManualEditFlags(serialId: Long, flags: String)
+
+    @Query(
+        """
+        UPDATE videos
+        SET statusUnduh = :status, ukuranUnduhByte = :downloadedBytes, downloadErrorReason = :errorReason
+        WHERE id = :id
+        """
+    )
+    suspend fun updateDownloadProgress(
+        id: Long,
+        status: String,
+        downloadedBytes: Long,
+        errorReason: String? = null
+    )
+
+    @Query(
+        """
+        UPDATE videos
+        SET pathLokal = :localPath, statusUnduh = :status, ukuranUnduhByte = :downloadedBytes, downloadErrorReason = NULL
+        WHERE id = :id
+        """
+    )
+    suspend fun updateDownloadCompleted(
+        id: Long,
+        localPath: String?,
+        status: String,
+        downloadedBytes: Long
+    )
+
+    @Query(
+        """
+        UPDATE videos
+        SET tmdbId = :tmdbId, sinopsis = :synopsis, rating = :rating, tahun = :year, negara = :country, pathPoster = :posterPath
+        WHERE id = :id
+        """
+    )
+    suspend fun updateVideoTmdbFields(
+        id: Long,
+        tmdbId: Int?,
+        synopsis: String?,
+        rating: Float?,
+        year: Int?,
+        country: String?,
+        posterPath: String?
+    )
+
+    @Query(
+        """
+        UPDATE serials
+        SET tmdbId = :tmdbId, sinopsis = :synopsis, rating = :rating, tahun = :year, negara = :country, pathPoster = :posterPath
+        WHERE id = :serialId
+        """
+    )
+    suspend fun updateSerialTmdbFields(
+        serialId: Long,
+        tmdbId: Int?,
+        synopsis: String?,
+        rating: Float?,
+        year: Int?,
+        country: String?,
+        posterPath: String?
+    )
 
     @Query(
         """

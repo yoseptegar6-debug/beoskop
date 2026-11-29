@@ -32,8 +32,14 @@ data class AppSettings(
     val subtitleDelayMs: Long = 0L,
     val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val recentSearches: List<String> = emptyList(),
-    val v1MigrationAnalyzed: Boolean = false
-)
+    val v1MigrationAnalyzed: Boolean = false,
+    // v1.2 settings (Google Drive & TMDB)
+    val driveAccountEmail: String? = null,
+    val downloadWifiOnly: Boolean = true,
+    val tmdbLanguage: String = "id-ID"
+) {
+    val isDriveConnected: Boolean get() = !driveAccountEmail.isNullOrBlank()
+}
 
 @Singleton
 class SettingsDataStore @Inject constructor(
@@ -50,6 +56,9 @@ class SettingsDataStore @Inject constructor(
         val APP_LANGUAGE = stringPreferencesKey("app_language")
         val RECENT_SEARCHES = stringPreferencesKey("recent_searches_csv")
         val V1_MIGRATION_ANALYZED = booleanPreferencesKey("v1_migration_analyzed")
+        val DRIVE_ACCOUNT_EMAIL = stringPreferencesKey("drive_account_email")
+        val DOWNLOAD_WIFI_ONLY = booleanPreferencesKey("download_wifi_only")
+        val TMDB_LANGUAGE = stringPreferencesKey("tmdb_language")
     }
 
     private val searchSeparator = "\u001F"
@@ -75,7 +84,10 @@ class SettingsDataStore @Inject constructor(
             subtitleDelayMs = prefs[Keys.SUBTITLE_DELAY_MS] ?: 0L,
             appLanguage = AppLanguage.fromCode(langCode),
             recentSearches = recentList,
-            v1MigrationAnalyzed = prefs[Keys.V1_MIGRATION_ANALYZED] ?: false
+            v1MigrationAnalyzed = prefs[Keys.V1_MIGRATION_ANALYZED] ?: false,
+            driveAccountEmail = prefs[Keys.DRIVE_ACCOUNT_EMAIL]?.takeIf { it.isNotBlank() },
+            downloadWifiOnly = prefs[Keys.DOWNLOAD_WIFI_ONLY] ?: true,
+            tmdbLanguage = prefs[Keys.TMDB_LANGUAGE] ?: "id-ID"
         )
     }
 
@@ -149,5 +161,20 @@ class SettingsDataStore @Inject constructor(
 
     suspend fun markV1MigrationAnalyzed() {
         context.beoskopDataStore.edit { it[Keys.V1_MIGRATION_ANALYZED] = true }
+    }
+
+    suspend fun setDriveAccountEmail(email: String?) {
+        context.beoskopDataStore.edit { prefs ->
+            if (email.isNullOrBlank()) prefs.remove(Keys.DRIVE_ACCOUNT_EMAIL)
+            else prefs[Keys.DRIVE_ACCOUNT_EMAIL] = email.trim()
+        }
+    }
+
+    suspend fun setDownloadWifiOnly(wifiOnly: Boolean) {
+        context.beoskopDataStore.edit { it[Keys.DOWNLOAD_WIFI_ONLY] = wifiOnly }
+    }
+
+    suspend fun setTmdbLanguage(language: String) {
+        context.beoskopDataStore.edit { it[Keys.TMDB_LANGUAGE] = language }
     }
 }

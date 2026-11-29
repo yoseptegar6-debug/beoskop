@@ -6,9 +6,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.beoskop.player.data.datastore.AppSettings
 import com.beoskop.player.data.db.VideoWithProgress
+import com.beoskop.player.data.drive.DriveApiClient
+import com.beoskop.player.data.drive.DriveAuthManager
 import com.beoskop.player.data.model.SubtitleStyle
 import com.beoskop.player.data.repository.VideoRepository
 import com.beoskop.player.data.scanner.ExternalSubtitleFile
+import com.beoskop.player.util.NetworkMonitor
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -18,6 +21,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import java.io.File
 import javax.inject.Inject
 
 data class ActiveExternalSubtitle(
@@ -29,6 +34,9 @@ data class ActiveExternalSubtitle(
 
 data class PlayerLoadState(
     val videoWithProgress: VideoWithProgress? = null,
+    val resolvedMediaUri: Uri? = null,
+    val isDriveStream: Boolean = false,
+    val offlineBlocked: Boolean = false,
     val nextEpisode: VideoWithProgress? = null,
     val autoSubtitles: List<ExternalSubtitleFile> = emptyList(),
     val activeExternalSubtitle: ActiveExternalSubtitle? = null,
@@ -39,7 +47,11 @@ data class PlayerLoadState(
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    private val repository: VideoRepository
+    private val repository: VideoRepository,
+    val okHttpClient: OkHttpClient,
+    val driveAuthManager: DriveAuthManager,
+    private val driveApiClient: DriveApiClient,
+    private val networkMonitor: NetworkMonitor
 ) : ViewModel() {
 
     val videoId: Long = checkNotNull(savedStateHandle.get<Long>("videoId"))
@@ -58,7 +70,37 @@ class PlayerViewModel @Inject constructor(
             val currentSettings = repository.settings.first()
             val item = repository.getVideoById(videoId)
             val nextEp = repository.getNextEpisodeInSerial(videoId)
-            val autoSubs = item?.let { repository.findMatchingSubtitles(it.video) } ?: emptyList()
+
+            val video = item?.video
+            val isOnline = networkMonitor.currentStatus().isOnline
+
+            var resolvedUri: Uri? = null
+            var isDriveStream = false
+            var offlineBlocked = false
+
+            if (video != null) {
+                when {
+                    !video.isDrive -> {
+                        resolvedUri = Uri.parse(video.uri)
+                    }
+                    video.isDownloadedLocal -> {
+                        val local = video.pathLokal!!
+                        resolvedUri = if (local.startsWith("content://")) Uri.parse(local) else Uri.fromFile(File(local))
+                    }
+                    !isOnline -> {
+                        offlineBlocked = true
+                    }
+                    !video.driveFileId.isNullOrBlank() -> {
+                        resolvedUri = Uri.parse(driveApiClient.mediaDownloadUrl(video.driveFileId))
+                        isDriveStream = true
+                    }
+                }
+            }
+
+            val autoSubs = if (video != null && (!video.isDrive || isOnline)) {
+                repository.findMatchingSubtitles(video)
+            } else emptyList()
+
             val firstSub = autoSubs.firstOrNull()
             val activeExt = if (firstSub != null) {
                 val prepared = repository.prepareSubtitleUri(
@@ -76,6 +118,9 @@ class PlayerViewModel @Inject constructor(
 
             _loadState.value = PlayerLoadState(
                 videoWithProgress = item,
+                resolvedMediaUri = resolvedUri,
+                isDriveStream = isDriveStream,
+                offlineBlocked = offlineBlocked,
                 nextEpisode = nextEp,
                 autoSubtitles = autoSubs,
                 activeExternalSubtitle = activeExt,

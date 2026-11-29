@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Favorite
@@ -141,6 +142,7 @@ fun HomeScreen(
     onOpenFavorites: () -> Unit,
     onOpenWatchlist: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenDriveBrowser: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
     settingsViewModel: SettingsViewModel = hiltViewModel()
 ) {
@@ -354,6 +356,17 @@ fun HomeScreen(
                         triggerMediaStoreScan()
                     }
                 )
+                if (uiState.isDriveConnected) {
+                    AddActionRow(
+                        icon = Icons.Rounded.Cloud,
+                        title = stringResource(R.string.drive_add_from_title),
+                        subtitle = stringResource(R.string.drive_add_from_sub),
+                        onClick = {
+                            showAddSheet = false
+                            onOpenDriveBrowser()
+                        }
+                    )
+                }
             }
         }
     }
@@ -755,7 +768,8 @@ private fun MoviesTab(
                             onLongClick = {
                                 selectionMode = true
                                 selectedIds = selectedIds + item.video.id
-                            }
+                            },
+                            isOnline = uiState.isOnline
                         )
                     }
                 }
@@ -1585,7 +1599,8 @@ private fun PosterCarouselSection(
     items: List<VideoWithProgress>,
     onItemClick: (Long) -> Unit,
     onToggleFavorite: (Long, Boolean) -> Unit,
-    onSeeAll: () -> Unit
+    onSeeAll: () -> Unit,
+    isOnline: Boolean = true
 ) {
     Column(
         modifier = Modifier
@@ -1650,6 +1665,7 @@ private fun PosterCarouselSection(
                     item = item,
                     onClick = { onItemClick(item.video.id) },
                     onToggleFavorite = { onToggleFavorite(item.video.id, item.video.favorit) },
+                    isOnline = isOnline,
                     modifier = Modifier.width(126.dp)
                 )
             }

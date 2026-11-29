@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,17 +29,26 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -47,10 +57,13 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +72,8 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -74,6 +89,7 @@ import com.beoskop.player.ui.theme.BeoskopSky
 import com.beoskop.player.ui.theme.BeoskopSurface
 import com.beoskop.player.ui.theme.BeoskopSurfaceBorder
 import com.beoskop.player.ui.theme.BeoskopSurfaceElevated
+import com.beoskop.player.ui.theme.BeoskopTextMuted
 import com.beoskop.player.ui.theme.BeoskopTextPrimary
 import com.beoskop.player.ui.theme.BeoskopTextSecondary
 import com.beoskop.player.util.AppLanguage
@@ -146,8 +162,28 @@ fun SettingsContent(
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val isScanning by viewModel.isScanning.collectAsStateWithLifecycle()
+    val savedTmdbKey by viewModel.tmdbApiKey.collectAsStateWithLifecycle()
+    val bulkProgress by viewModel.bulkTmdbProgress.collectAsStateWithLifecycle()
+    val totalVideoCount by viewModel.totalVideoCount.collectAsStateWithLifecycle()
+    val pendingConsent by viewModel.pendingDriveConsent.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = context as? Activity
+
+    var tmdbInput by remember(savedTmdbKey) { mutableStateOf(savedTmdbKey) }
+    var showTmdbKey by remember { mutableStateOf(false) }
+    var showBulkConfirm by remember { mutableStateOf(false) }
+
+    val driveConsentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        viewModel.handleDriveConsentResult(result.data)
+    }
+
+    LaunchedEffect(pendingConsent) {
+        val pi = pendingConsent ?: return@LaunchedEffect
+        viewModel.consumePendingConsent()
+        driveConsentLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+    }
 
     val folderPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -176,7 +212,150 @@ fun SettingsContent(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        // 1. Folders & Scanning
+        // 1. Google Drive (F20, F23)
+        SettingsCard(title = stringResource(R.string.drive_section_title)) {
+            if (!settings.isDriveConnected) {
+                Text(
+                    text = stringResource(R.string.drive_not_connected),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = BeoskopTextSecondary
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                GradientActionButton(
+                    text = stringResource(R.string.drive_connect),
+                    icon = Icons.Rounded.Cloud,
+                    onClick = viewModel::connectGoogleDrive,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.drive_connected_as, settings.driveAccountEmail.orEmpty()),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = BeoskopSky
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.drive_wifi_only_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = BeoskopTextPrimary
+                        )
+                        Text(
+                            text = stringResource(R.string.drive_wifi_only_sub),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = BeoskopTextSecondary
+                        )
+                    }
+                    Switch(
+                        checked = settings.downloadWifiOnly,
+                        onCheckedChange = viewModel::setDownloadWifiOnly,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = BeoskopTextPrimary,
+                            checkedTrackColor = BeoskopBlue
+                        )
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.drive_legal_note),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = BeoskopTextMuted
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = viewModel::disconnectGoogleDrive,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = BeoskopDanger),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().height(46.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.drive_disconnect))
+                }
+            }
+        }
+
+        // 2. TMDB Metadata (F26, F27)
+        SettingsCard(title = stringResource(R.string.tmdb_section_title)) {
+            OutlinedTextField(
+                value = tmdbInput,
+                onValueChange = { tmdbInput = it },
+                label = { Text(stringResource(R.string.tmdb_api_key_label)) },
+                placeholder = { Text(stringResource(R.string.tmdb_api_key_hint)) },
+                visualTransformation = if (showTmdbKey) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(onClick = { showTmdbKey = !showTmdbKey }) {
+                        Icon(
+                            imageVector = if (showTmdbKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            contentDescription = null
+                        )
+                    }
+                },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = { viewModel.saveTmdbApiKey(tmdbInput) },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f).height(46.dp)
+                ) {
+                    Text(stringResource(R.string.action_save), color = BeoskopSky)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(stringResource(R.string.tmdb_language_label), style = MaterialTheme.typography.titleSmall)
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BeoskopChoiceChip(
+                    label = stringResource(R.string.language_id),
+                    selected = settings.tmdbLanguage == "id-ID",
+                    onClick = { viewModel.setTmdbLanguage("id-ID") }
+                )
+                BeoskopChoiceChip(
+                    label = stringResource(R.string.language_en),
+                    selected = settings.tmdbLanguage == "en-US",
+                    onClick = { viewModel.setTmdbLanguage("en-US") }
+                )
+            }
+
+            if (savedTmdbKey.isNotBlank()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                if (bulkProgress.running) {
+                    Text(
+                        text = stringResource(R.string.tmdb_bulk_progress, bulkProgress.current, bulkProgress.total),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = BeoskopSky
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        progress = {
+                            if (bulkProgress.total > 0) bulkProgress.current.toFloat() / bulkProgress.total.toFloat() else 0f
+                        },
+                        color = BeoskopBlue,
+                        trackColor = BeoskopSurfaceBorder,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    GradientActionButton(
+                        text = stringResource(R.string.tmdb_bulk_autofill),
+                        icon = Icons.Rounded.AutoAwesome,
+                        enabled = totalVideoCount > 0,
+                        onClick = { showBulkConfirm = true },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+
+        // 3. Folders & Scanning
         SettingsCard(title = stringResource(R.string.settings_folders_title)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -254,10 +433,7 @@ fun SettingsContent(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 GradientActionButton(
                     text = stringResource(R.string.settings_add_folder),
                     icon = Icons.Rounded.CreateNewFolder,
@@ -285,13 +461,9 @@ fun SettingsContent(
             }
         }
 
-        // 2. Playback
+        // 4. Playback
         SettingsCard(title = stringResource(R.string.settings_playback_title)) {
-            Text(
-                text = stringResource(R.string.settings_seek_step),
-                style = MaterialTheme.typography.titleSmall,
-                color = BeoskopTextPrimary
-            )
+            Text(stringResource(R.string.settings_seek_step), style = MaterialTheme.typography.titleSmall)
             Spacer(modifier = Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 listOf(5, 10, 30).forEach { seconds ->
@@ -304,17 +476,9 @@ fun SettingsContent(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-                text = stringResource(R.string.settings_default_speed),
-                style = MaterialTheme.typography.titleSmall,
-                color = BeoskopTextPrimary
-            )
+            Text(stringResource(R.string.settings_default_speed), style = MaterialTheme.typography.titleSmall)
             Spacer(modifier = Modifier.height(8.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { speed ->
                     BeoskopChoiceChip(
                         label = Formatters.formatSpeed(speed),
@@ -325,7 +489,7 @@ fun SettingsContent(
             }
         }
 
-        // 3. Subtitles
+        // 5. Subtitles
         SettingsCard(title = stringResource(R.string.settings_subtitle_title)) {
             Box(
                 modifier = Modifier
@@ -363,11 +527,7 @@ fun SettingsContent(
             }
 
             Spacer(modifier = Modifier.height(14.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(stringResource(R.string.settings_subtitle_size), style = MaterialTheme.typography.titleSmall)
                 Text("${settings.subtitleTextSizeSp.toInt()} sp", color = BeoskopSky)
             }
@@ -383,13 +543,9 @@ fun SettingsContent(
             )
 
             Spacer(modifier = Modifier.height(8.dp))
-
             Text(stringResource(R.string.settings_subtitle_style), style = MaterialTheme.typography.titleSmall)
             Spacer(modifier = Modifier.height(8.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SubtitleStyle.entries.forEach { style ->
                     BeoskopChoiceChip(
                         label = style.label,
@@ -400,7 +556,6 @@ fun SettingsContent(
             }
 
             Spacer(modifier = Modifier.height(14.dp))
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -410,10 +565,7 @@ fun SettingsContent(
                 Text(Formatters.formatSubtitleDelay(settings.subtitleDelayMs), color = BeoskopSky)
             }
             Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
                     onClick = { viewModel.adjustSubtitleDelay(-500L) },
                     modifier = Modifier.weight(1f).height(44.dp),
@@ -442,12 +594,9 @@ fun SettingsContent(
             }
         }
 
-        // 4. Language (F19)
+        // 6. Language (F19)
         SettingsCard(title = stringResource(R.string.settings_language_title)) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val options = listOf(
                     AppLanguage.SYSTEM to stringResource(R.string.language_system),
                     AppLanguage.INDONESIAN to stringResource(R.string.language_id),
@@ -459,9 +608,7 @@ fun SettingsContent(
                         selected = settings.appLanguage == lang,
                         onClick = {
                             if (settings.appLanguage != lang) {
-                                viewModel.setAppLanguage(lang) {
-                                    activity?.recreate()
-                                }
+                                viewModel.setAppLanguage(lang) { activity?.recreate() }
                             }
                         }
                     )
@@ -469,7 +616,7 @@ fun SettingsContent(
             }
         }
 
-        // 5. About
+        // 7. About + TMDB Attribution + Privacy Summary (F27)
         SettingsCard(title = stringResource(R.string.more_about)) {
             Text(
                 text = stringResource(R.string.settings_about_version),
@@ -483,9 +630,74 @@ fun SettingsContent(
                 style = MaterialTheme.typography.bodyMedium,
                 color = BeoskopTextSecondary
             )
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.privacy_summary),
+                style = MaterialTheme.typography.bodyMedium,
+                color = BeoskopTextSecondary
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            // Official TMDB Attribution badge + notice (PRD F27)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(BeoskopSurfaceElevated)
+                    .border(1.dp, Color(0xFF01B4E4).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                    .padding(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xFF01B4E4))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "TMDB",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF0D253F),
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = stringResource(R.string.tmdb_attribution),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = BeoskopTextSecondary,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
+    }
+
+    if (showBulkConfirm) {
+        AlertDialog(
+            onDismissRequest = { showBulkConfirm = false },
+            containerColor = BeoskopSurface,
+            title = { Text(stringResource(R.string.tmdb_bulk_confirm_title), color = BeoskopTextPrimary) },
+            text = {
+                Text(
+                    stringResource(R.string.tmdb_bulk_confirm_msg, totalVideoCount),
+                    color = BeoskopTextSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showBulkConfirm = false
+                        viewModel.startBulkTmdbAutoFill()
+                    }
+                ) { Text(stringResource(R.string.action_continue), color = BeoskopSky, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBulkConfirm = false }) {
+                    Text(stringResource(R.string.action_cancel), color = BeoskopTextSecondary)
+                }
+            }
+        )
     }
 }
 

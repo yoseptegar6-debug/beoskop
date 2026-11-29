@@ -60,6 +60,8 @@ data class HomeUiState(
     val historyCount: Int = 0,
     val totalSizeBytes: Long = 0L,
     val totalDurationMs: Long = 0L,
+    val isDriveConnected: Boolean = false,
+    val isOnline: Boolean = true,
     val isScanning: Boolean = false,
     val statusMessage: String? = null
 )
@@ -97,9 +99,10 @@ class HomeViewModel @Inject constructor(
         filmFilter,
         serialFilter,
         isScanning,
-        statusMessage
-    ) { fFilter, sFilter, scanning, msg ->
-        ControlBundle(fFilter, sFilter, scanning, msg)
+        statusMessage,
+        combine(repository.settings, repository.networkStatus) { s, n -> s.isDriveConnected to n.isOnline }
+    ) { fFilter, sFilter, scanning, msg, (driveConnected, online) ->
+        ControlBundle(fFilter, sFilter, scanning, msg, driveConnected, online)
     }
 
     val uiState: StateFlow<HomeUiState> = combine(
@@ -196,6 +199,8 @@ class HomeViewModel @Inject constructor(
             historyCount = meta.historyCount,
             totalSizeBytes = all.sumOf { it.video.ukuranByte },
             totalDurationMs = all.sumOf { it.video.durasiMs },
+            isDriveConnected = ctrl.isDriveConnected,
+            isOnline = ctrl.isOnline,
             isScanning = ctrl.isScanning,
             statusMessage = ctrl.statusMessage
         )
@@ -325,6 +330,8 @@ class HomeViewModel @Inject constructor(
         val filmFilter: FilterState,
         val serialFilter: FilterState,
         val isScanning: Boolean,
-        val statusMessage: String?
+        val statusMessage: String?,
+        val isDriveConnected: Boolean,
+        val isOnline: Boolean
     )
 }

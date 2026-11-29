@@ -3,11 +3,13 @@ package com.beoskop.player.data.repository
 import android.net.Uri
 import com.beoskop.player.data.datastore.AppSettings
 import com.beoskop.player.data.datastore.SettingsDataStore
+import com.beoskop.player.data.db.DownloadStatus
 import com.beoskop.player.data.db.GenreEntity
 import com.beoskop.player.data.db.KoleksiEntity
 import com.beoskop.player.data.db.KoleksiVideoCrossRef
 import com.beoskop.player.data.db.KoleksiWithVideos
 import com.beoskop.player.data.db.MediaJenis
+import com.beoskop.player.data.db.MediaSumber
 import com.beoskop.player.data.db.ProgressEntity
 import com.beoskop.player.data.db.SerialEntity
 import com.beoskop.player.data.db.SerialGenreCrossRef
@@ -16,21 +18,48 @@ import com.beoskop.player.data.db.VideoDao
 import com.beoskop.player.data.db.VideoEntity
 import com.beoskop.player.data.db.VideoGenreCrossRef
 import com.beoskop.player.data.db.VideoWithProgress
+import com.beoskop.player.data.drive.DriveApiClient
+import com.beoskop.player.data.drive.DriveAuthManager
+import com.beoskop.player.data.drive.DriveDownloadManager
+import com.beoskop.player.data.drive.DriveItem
+import com.beoskop.player.data.drive.DriveListResult
 import com.beoskop.player.data.model.SubtitleStyle
 import com.beoskop.player.data.scanner.ExternalSubtitleFile
 import com.beoskop.player.data.scanner.VideoScanner
+import com.beoskop.player.data.security.SecureKeyStore
+import com.beoskop.player.data.tmdb.TmdbClient
+import com.beoskop.player.data.tmdb.TmdbDetailResult
+import com.beoskop.player.data.tmdb.TmdbMatchOutcome
+import com.beoskop.player.data.tmdb.TmdbMatcher
 import com.beoskop.player.util.AppLanguage
+import com.beoskop.player.util.DetectedMediaKind
+import com.beoskop.player.util.ManualEditFlags
+import com.beoskop.player.util.MediaFilenameParser
+import com.beoskop.player.util.NetworkMonitor
+import com.beoskop.player.util.NetworkStatus
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
+data class BulkTmdbSummary(
+    val updated: Int,
+    val skipped: Int,
+    val total: Int
+)
+
 @Singleton
 class VideoRepository @Inject constructor(
     private val videoDao: VideoDao,
     private val scanner: VideoScanner,
-    private val settingsDataStore: SettingsDataStore
+    private val settingsDataStore: SettingsDataStore,
+    private val tmdbClient: TmdbClient,
+    private val secureKeyStore: SecureKeyStore,
+    private val driveAuthManager: DriveAuthManager,
+    private val driveApiClient: DriveApiClient,
+    private val driveDownloadManager: DriveDownloadManager,
+    private val networkMonitor: NetworkMonitor
 ) {
     val allVideos: Flow<List<VideoWithProgress>> = videoDao.observeAllVideos()
     val films: Flow<List<VideoWithProgress>> = videoDao.observeFilms()
@@ -42,7 +71,9 @@ class VideoRepository @Inject constructor(
     val genres: Flow<List<GenreEntity>> = videoDao.observeAllGenres()
     val koleksi: Flow<List<KoleksiWithVideos>> = videoDao.observeAllKoleksi()
     val settings: Flow<AppSettings> = settingsDataStore.settingsFlow
+    val networkStatus: Flow<NetworkStatus> = networkMonitor.statusFlow
 
+    fun currentNetworkStatus(): NetworkStatus = networkMonitor.currentStatus()
     fun observeVideoById(id: Long): Flow<VideoWithProgress?> = videoDao.observeVideoById(id)
     fun observeSerialById(serialId: Long): Flow<SerialWithEpisodes?> = videoDao.observeSerialById(serialId)
     fun observeKoleksiById(koleksiId: Long): Flow<KoleksiWithVideos?> = videoDao.observeKoleksiById(koleksiId)
@@ -50,9 +81,9 @@ class VideoRepository @Inject constructor(
 
     suspend fun getVideoById(id: Long): VideoWithProgress? = videoDao.getVideoById(id)
     suspend fun getSerialById(serialId: Long): SerialWithEpisodes? = videoDao.getSerialById(serialId)
-    suspend fun getAllSerialEntities(): List<SerialEntity> = videoDao.getAllSerialEntities()
-
     fun hasMediaStorePermission(): Boolean = scanner.hasMediaStoreVideoPermission()
+
+    // ===== LOCAL SCANNING =====
 
     suspend fun runV1MigrationAnalysisIfNeeded() {
         val current = settingsDataStore.settingsFlow.first()
@@ -69,9 +100,7 @@ class VideoRepository @Inject constructor(
         return scanner.scanSafFolder(treeUri)
     }
 
-    suspend fun removeScannedFolder(uriString: String) {
-        settingsDataStore.removeScannedFolder(uriString)
-    }
+    suspend fun removeScannedFolder(uriString: String) = settingsDataStore.removeScannedFolder(uriString)
 
     suspend fun rescanAll(): Int {
         runV1MigrationAnalysisIfNeeded()
@@ -93,13 +122,220 @@ class VideoRepository @Inject constructor(
         return added
     }
 
-    // ===== VIDEO MUTATIONS =====
+    // ===== GOOGLE DRIVE (F20–F25) =====
+
+    suspend fun listDriveFolder(folderId: String = "root"): DriveListResult =
+        driveApiClient.listFolder(folderId)
+
+    suspend fun importDriveVideos(items: List<DriveItem>): Int {
+        var added = 0
+        for (item in items) {
+            if (item.isFolder) continue
+            val existing = videoDao.getVideoByDriveFileId(item.id)
+            if (existing != null) continue
+
+            val parsed = MediaFilenameParser.parse(item.name)
+            val serialId = if (parsed.kind == DetectedMediaKind.SERIAL && !parsed.seriesTitle.isNullOrBlank()) {
+                scanner.getOrCreateSerialId(parsed.seriesTitle, parsed.year)
+            } else null
+
+            val entity = VideoEntity(
+                uri = "gdrive://${item.id}",
+                judul = parsed.displayTitle,
+                namaFile = item.name,
+                durasiMs = item.durationMs,
+                lebar = item.width,
+                tinggi = item.height,
+                ukuranByte = item.sizeBytes,
+                tanggalDitambah = System.currentTimeMillis(),
+                fileTersedia = true,
+                jenis = if (serialId != null) MediaJenis.SERIAL else MediaJenis.FILM,
+                serialId = serialId,
+                musim = parsed.season,
+                episode = parsed.episode,
+                tahun = parsed.year,
+                sumber = MediaSumber.DRIVE,
+                driveFileId = item.id,
+                driveFolderId = item.parentFolderId,
+                statusUnduh = if (item.canDownload) DownloadStatus.NONE else DownloadStatus.RESTRICTED
+            )
+            if (videoDao.insertVideo(entity) > 0L) added++
+        }
+        return added
+    }
+
+    suspend fun setDriveConnectedEmail(email: String) = settingsDataStore.setDriveAccountEmail(email)
+
+    suspend fun disconnectDrive() {
+        driveAuthManager.revokeAndSignOut()
+        settingsDataStore.setDriveAccountEmail(null)
+    }
+
+    suspend fun startDriveDownload(videoId: Long, allowCellularOverride: Boolean = false) {
+        val currentSettings = settingsDataStore.settingsFlow.first()
+        val wifiOnly = if (allowCellularOverride) false else currentSettings.downloadWifiOnly
+        driveDownloadManager.enqueueDownload(videoId, wifiOnly = wifiOnly)
+    }
+
+    suspend fun pauseDriveDownload(videoId: Long) = driveDownloadManager.pauseDownload(videoId)
+
+    suspend fun cancelDriveDownload(videoId: Long) = driveDownloadManager.cancelDownload(videoId)
+
+    suspend fun deleteLocalDriveDownload(videoId: Long) {
+        val video = videoDao.getVideoById(videoId)?.video ?: return
+        driveDownloadManager.deleteLocalDownload(video)
+    }
+
+    // ===== TMDB AUTO-FILL (F26–F27) =====
+
+    fun hasTmdbApiKey(): Boolean = tmdbClient.hasApiKey()
+    fun getTmdbApiKey(): String = secureKeyStore.getTmdbApiKey()
+    fun saveTmdbApiKey(apiKey: String) = secureKeyStore.saveTmdbApiKey(apiKey)
+
+    suspend fun searchTmdbForVideo(
+        videoId: Long,
+        overrideQuery: String? = null,
+        overrideYear: Int? = null
+    ): TmdbMatchOutcome {
+        val item = videoDao.getVideoById(videoId) ?: return TmdbMatchOutcome.NotFound
+        val v = item.video
+        val isTv = v.jenis == MediaJenis.SERIAL
+        val parsed = MediaFilenameParser.parse(v.namaFile)
+        val query = (overrideQuery?.takeIf { it.isNotBlank() }
+            ?: if (isTv) parsed.seriesTitle ?: v.judul else v.judul)
+        val year = overrideYear ?: v.tahun ?: parsed.year
+        val lang = settingsDataStore.settingsFlow.first().tmdbLanguage
+        val candidates = tmdbClient.searchCandidates(query, year, isTv, lang)
+        return TmdbMatcher.evaluateCandidates(query, year, candidates)
+    }
+
+    suspend fun applyTmdbMatchToVideo(videoId: Long, tmdbId: Int, isTv: Boolean): Boolean {
+        val item = videoDao.getVideoById(videoId) ?: return false
+        val lang = settingsDataStore.settingsFlow.first().tmdbLanguage
+        val detail = tmdbClient.fetchDetails(tmdbId, isTv, lang) ?: return false
+        return applyTmdbDetailToVideo(item, detail)
+    }
+
+    private suspend fun applyTmdbDetailToVideo(item: VideoWithProgress, detail: TmdbDetailResult): Boolean {
+        val v = item.video
+        val flags = v.dieditManual
+
+        val finalYear = if (!ManualEditFlags.has(flags, ManualEditFlags.TAHUN) && v.tahun == null) {
+            detail.year
+        } else v.tahun
+
+        val finalCountry = if (!ManualEditFlags.has(flags, ManualEditFlags.NEGARA) && v.negara.isNullOrBlank()) {
+            detail.country
+        } else v.negara
+
+        val finalSynopsis = if (!ManualEditFlags.has(flags, ManualEditFlags.SINOPSIS) && v.sinopsis.isNullOrBlank()) {
+            detail.synopsis
+        } else v.sinopsis
+
+        val finalPoster = if (!ManualEditFlags.has(flags, ManualEditFlags.POSTER) && v.pathPoster.isNullOrBlank() && !detail.posterUrl.isNullOrBlank()) {
+            tmdbClient.downloadPosterLocally("poster", v.id, detail.posterUrl, v.pathPoster) ?: v.pathPoster
+        } else v.pathPoster
+
+        videoDao.updateVideoTmdbFields(
+            id = v.id,
+            tmdbId = detail.tmdbId,
+            synopsis = finalSynopsis,
+            rating = detail.rating ?: v.rating,
+            year = finalYear,
+            country = finalCountry,
+            posterPath = finalPoster
+        )
+
+        // Genres: only fill if not manually edited AND currently has no genres
+        if (!ManualEditFlags.has(flags, ManualEditFlags.GENRE) && item.genres.isEmpty() && detail.genres.isNotEmpty()) {
+            val genreIds = detail.genres.mapNotNull { createCustomGenre(it) }
+            if (genreIds.isNotEmpty()) {
+                videoDao.insertVideoGenres(genreIds.map { VideoGenreCrossRef(v.id, it) })
+            }
+        }
+        return true
+    }
+
+    suspend fun searchTmdbForSerial(serialId: Long, overrideQuery: String? = null): TmdbMatchOutcome {
+        val serial = videoDao.getSerialById(serialId) ?: return TmdbMatchOutcome.NotFound
+        val query = overrideQuery?.takeIf { it.isNotBlank() } ?: serial.serial.judul
+        val year = serial.resolvedYear
+        val lang = settingsDataStore.settingsFlow.first().tmdbLanguage
+        val candidates = tmdbClient.searchCandidates(query, year, isTv = true, language = lang)
+        return TmdbMatcher.evaluateCandidates(query, year, candidates)
+    }
+
+    suspend fun applyTmdbMatchToSerial(serialId: Long, tmdbId: Int): Boolean {
+        val serialItem = videoDao.getSerialById(serialId) ?: return false
+        val s = serialItem.serial
+        val lang = settingsDataStore.settingsFlow.first().tmdbLanguage
+        val detail = tmdbClient.fetchDetails(tmdbId, isTv = true, language = lang) ?: return false
+
+        val flags = s.dieditManual
+        val finalYear = if (!ManualEditFlags.has(flags, ManualEditFlags.TAHUN) && s.tahun == null) detail.year else s.tahun
+        val finalCountry = if (!ManualEditFlags.has(flags, ManualEditFlags.NEGARA) && s.negara.isNullOrBlank()) detail.country else s.negara
+        val finalSynopsis = if (!ManualEditFlags.has(flags, ManualEditFlags.SINOPSIS) && s.sinopsis.isNullOrBlank()) detail.synopsis else s.sinopsis
+        val finalPoster = if (!ManualEditFlags.has(flags, ManualEditFlags.POSTER) && s.pathPoster.isNullOrBlank() && !detail.posterUrl.isNullOrBlank()) {
+            tmdbClient.downloadPosterLocally("serial", s.id, detail.posterUrl, s.pathPoster) ?: s.pathPoster
+        } else s.pathPoster
+
+        videoDao.updateSerialTmdbFields(
+            serialId = s.id,
+            tmdbId = detail.tmdbId,
+            synopsis = finalSynopsis,
+            rating = detail.rating ?: s.rating,
+            year = finalYear,
+            country = finalCountry,
+            posterPath = finalPoster
+        )
+
+        if (!ManualEditFlags.has(flags, ManualEditFlags.GENRE) && serialItem.genres.isEmpty() && detail.genres.isNotEmpty()) {
+            val genreIds = detail.genres.mapNotNull { createCustomGenre(it) }.toSet()
+            if (genreIds.isNotEmpty()) {
+                setSerialGenres(s.id, genreIds, markManual = false)
+            }
+        }
+        return true
+    }
+
+    suspend fun bulkAutoFillTmdb(
+        videos: List<VideoWithProgress>,
+        onProgress: (current: Int, total: Int) -> Unit
+    ): BulkTmdbSummary {
+        var updated = 0
+        var skipped = 0
+        val total = videos.size
+        val lang = settingsDataStore.settingsFlow.first().tmdbLanguage
+
+        videos.forEachIndexed { index, item ->
+            onProgress(index + 1, total)
+            val v = item.video
+            val isTv = v.jenis == MediaJenis.SERIAL
+            val parsed = MediaFilenameParser.parse(v.namaFile)
+            val query = if (isTv) parsed.seriesTitle ?: v.judul else v.judul
+            val year = v.tahun ?: parsed.year
+
+            val candidates = tmdbClient.searchCandidates(query, year, isTv, lang)
+            when (val outcome = TmdbMatcher.evaluateCandidates(query, year, candidates)) {
+                is TmdbMatchOutcome.ExactMatch -> {
+                    val detail = tmdbClient.fetchDetails(outcome.candidate.tmdbId, isTv, lang)
+                    if (detail != null && applyTmdbDetailToVideo(item, detail)) {
+                        updated++
+                    } else {
+                        skipped++
+                    }
+                }
+                else -> skipped++
+            }
+        }
+        return BulkTmdbSummary(updated = updated, skipped = skipped, total = total)
+    }
+
+    // ===== VIDEO MUTATIONS (with Manual Edit Protection!) =====
 
     suspend fun renameVideo(videoId: Long, newTitle: String) {
         val trimmed = newTitle.trim()
-        if (trimmed.isNotEmpty()) {
-            videoDao.updateTitle(videoId, trimmed)
-        }
+        if (trimmed.isNotEmpty()) videoDao.updateTitle(videoId, trimmed)
     }
 
     suspend fun updatePoster(videoId: Long, sourceUri: Uri): Boolean {
@@ -107,6 +343,7 @@ class VideoRepository @Inject constructor(
         val newPath = scanner.copyPosterToInternal("poster", videoId, sourceUri, current.pathPoster)
         if (newPath != null) {
             videoDao.updatePosterPath(videoId, newPath)
+            videoDao.updateManualEditFlags(videoId, ManualEditFlags.add(current.dieditManual, ManualEditFlags.POSTER))
             return true
         }
         return false
@@ -120,33 +357,32 @@ class VideoRepository @Inject constructor(
 
     suspend fun removeFromLibrary(videoId: Long) {
         val current = videoDao.getVideoById(videoId)?.video
+        if (current != null && current.isDrive) {
+            driveDownloadManager.cancelDownload(videoId)
+        }
         current?.pathPoster?.let { runCatching { File(it).delete() } }
         videoDao.deleteVideoById(videoId)
         videoDao.deleteEmptySerials()
     }
 
-    suspend fun toggleFavorite(videoId: Long, currentFavorite: Boolean) {
+    suspend fun toggleFavorite(videoId: Long, currentFavorite: Boolean) =
         videoDao.updateFavorite(videoId, !currentFavorite)
-    }
 
-    suspend fun toggleWatchlist(videoId: Long, currentInWatchlist: Boolean) {
+    suspend fun toggleWatchlist(videoId: Long, currentInWatchlist: Boolean) =
         videoDao.updateWatchlist(videoId, !currentInWatchlist)
-    }
 
     suspend fun updateVideoYearAndCountry(videoId: Long, year: Int?, country: String?) {
+        val current = videoDao.getVideoById(videoId)?.video ?: return
         val cleanCountry = country?.trim()?.takeIf { it.isNotEmpty() }
         videoDao.updateYearAndCountry(videoId, year, cleanCountry)
+        var flags = current.dieditManual
+        if (year != current.tahun) flags = ManualEditFlags.add(flags, ManualEditFlags.TAHUN)
+        if (cleanCountry != current.negara) flags = ManualEditFlags.add(flags, ManualEditFlags.NEGARA)
+        if (flags != current.dieditManual) videoDao.updateManualEditFlags(videoId, flags)
     }
 
     suspend fun convertVideoToFilm(videoId: Long) {
-        videoDao.updateMediaKind(
-            id = videoId,
-            jenis = MediaJenis.FILM,
-            serialId = null,
-            musim = null,
-            episode = null,
-            manual = true
-        )
+        videoDao.updateMediaKind(videoId, MediaJenis.FILM, null, null, null, manual = true)
         videoDao.deleteEmptySerials()
     }
 
@@ -166,7 +402,6 @@ class VideoRepository @Inject constructor(
             episode = episode.coerceAtLeast(1),
             manual = true
         )
-        // Inherit serial's genres onto the episode
         val serialGenreIds = videoDao.getGenreIdsForSerial(targetSerialId)
         if (serialGenreIds.isNotEmpty()) {
             videoDao.insertVideoGenres(serialGenreIds.map { VideoGenreCrossRef(videoId, it) })
@@ -174,7 +409,7 @@ class VideoRepository @Inject constructor(
         videoDao.deleteEmptySerials()
     }
 
-    // ===== PROGRESS & HISTORY (F17: >= 90% = selesai; watchlist stays untouched!) =====
+    // ===== PROGRESS & HISTORY =====
 
     suspend fun saveProgress(videoId: Long, positionMs: Long, durationMs: Long) {
         val safePos = positionMs.coerceAtLeast(0L)
@@ -189,36 +424,20 @@ class VideoRepository @Inject constructor(
         )
     }
 
-    suspend fun removeHistoryItem(videoId: Long) {
-        videoDao.clearProgress(videoId)
-    }
+    suspend fun removeHistoryItem(videoId: Long) = videoDao.clearProgress(videoId)
+    suspend fun clearAllHistory() = videoDao.clearAllProgress()
 
-    suspend fun clearAllHistory() {
-        videoDao.clearAllProgress()
-    }
-
-    suspend fun updateVideoMetadataFromPlayer(
-        videoId: Long,
-        durationMs: Long,
-        width: Int,
-        height: Int
-    ) {
+    suspend fun updateVideoMetadataFromPlayer(videoId: Long, durationMs: Long, width: Int, height: Int) {
         val current = videoDao.getVideoById(videoId)?.video ?: return
         val newDuration = if (durationMs > 0L) durationMs else current.durasiMs
         val newWidth = if (width > 0) width else current.lebar
         val newHeight = if (height > 0) height else current.tinggi
         if (newDuration != current.durasiMs || newWidth != current.lebar || newHeight != current.tinggi) {
-            videoDao.updateVideo(
-                current.copy(
-                    durasiMs = newDuration,
-                    lebar = newWidth,
-                    tinggi = newHeight
-                )
-            )
+            videoDao.updateVideo(current.copy(durasiMs = newDuration, lebar = newWidth, tinggi = newHeight))
         }
     }
 
-    // ===== SERIALS (F13) =====
+    // ===== SERIALS =====
 
     suspend fun getNextEpisodeInSerial(currentVideoId: Long): VideoWithProgress? {
         val current = videoDao.getVideoById(currentVideoId)?.video ?: return null
@@ -231,9 +450,7 @@ class VideoRepository @Inject constructor(
 
     suspend fun renameSerial(serialId: Long, newTitle: String) {
         val trimmed = newTitle.trim()
-        if (trimmed.isNotEmpty()) {
-            videoDao.updateSerialTitle(serialId, trimmed)
-        }
+        if (trimmed.isNotEmpty()) videoDao.updateSerialTitle(serialId, trimmed)
     }
 
     suspend fun updateSerialPoster(serialId: Long, sourceUri: Uri): Boolean {
@@ -241,22 +458,33 @@ class VideoRepository @Inject constructor(
         val newPath = scanner.copyPosterToInternal("serial", serialId, sourceUri, current.pathPoster)
         if (newPath != null) {
             videoDao.updateSerialPoster(serialId, newPath)
+            videoDao.updateSerialManualEditFlags(serialId, ManualEditFlags.add(current.dieditManual, ManualEditFlags.POSTER))
             return true
         }
         return false
     }
 
     suspend fun updateSerialYearAndCountry(serialId: Long, year: Int?, country: String?) {
+        val current = videoDao.getSerialById(serialId)?.serial ?: return
         val cleanCountry = country?.trim()?.takeIf { it.isNotEmpty() }
         videoDao.updateSerialYearAndCountry(serialId, year, cleanCountry)
+        var flags = current.dieditManual
+        if (year != current.tahun) flags = ManualEditFlags.add(flags, ManualEditFlags.TAHUN)
+        if (cleanCountry != current.negara) flags = ManualEditFlags.add(flags, ManualEditFlags.NEGARA)
+        if (flags != current.dieditManual) videoDao.updateSerialManualEditFlags(serialId, flags)
     }
 
-    suspend fun setSerialGenres(serialId: Long, genreIds: Set<Long>) {
+    suspend fun setSerialGenres(serialId: Long, genreIds: Set<Long>, markManual: Boolean = true) {
         videoDao.clearSerialGenres(serialId)
         if (genreIds.isNotEmpty()) {
             videoDao.insertSerialGenres(genreIds.map { SerialGenreCrossRef(serialId, it) })
         }
-        // Episodes inherit series genres
+        if (markManual) {
+            val current = videoDao.getSerialById(serialId)?.serial
+            if (current != null) {
+                videoDao.updateSerialManualEditFlags(serialId, ManualEditFlags.add(current.dieditManual, ManualEditFlags.GENRE))
+            }
+        }
         val episodes = videoDao.getEpisodesForSerial(serialId)
         for (ep in episodes) {
             videoDao.clearVideoGenres(ep.video.id)
@@ -281,7 +509,7 @@ class VideoRepository @Inject constructor(
         videoDao.deleteSerialById(serialId)
     }
 
-    // ===== GENRES (F18) =====
+    // ===== GENRES =====
 
     suspend fun createCustomGenre(name: String): Long? {
         val trimmed = name.trim()
@@ -293,9 +521,13 @@ class VideoRepository @Inject constructor(
     }
 
     suspend fun setVideoGenres(videoId: Long, genreIds: Set<Long>) {
+        val current = videoDao.getVideoById(videoId)?.video
         videoDao.clearVideoGenres(videoId)
         if (genreIds.isNotEmpty()) {
             videoDao.insertVideoGenres(genreIds.map { VideoGenreCrossRef(videoId, it) })
+        }
+        if (current != null) {
+            videoDao.updateManualEditFlags(videoId, ManualEditFlags.add(current.dieditManual, ManualEditFlags.GENRE))
         }
     }
 
@@ -303,31 +535,35 @@ class VideoRepository @Inject constructor(
         if (videoIds.isEmpty() || genreIds.isEmpty()) return
         val refs = buildList {
             for (vid in videoIds) {
-                for (gid in genreIds) {
-                    add(VideoGenreCrossRef(vid, gid))
-                }
+                for (gid in genreIds) add(VideoGenreCrossRef(vid, gid))
             }
         }
         videoDao.insertVideoGenres(refs)
+        for (vid in videoIds) {
+            val current = videoDao.getVideoById(vid)?.video ?: continue
+            videoDao.updateManualEditFlags(vid, ManualEditFlags.add(current.dieditManual, ManualEditFlags.GENRE))
+        }
     }
 
     suspend fun bulkAddGenresToSerials(serialIds: Set<Long>, genreIds: Set<Long>) {
         if (serialIds.isEmpty() || genreIds.isEmpty()) return
         for (sid in serialIds) {
             videoDao.insertSerialGenres(genreIds.map { SerialGenreCrossRef(sid, it) })
+            val currentSerial = videoDao.getSerialById(sid)?.serial
+            if (currentSerial != null) {
+                videoDao.updateSerialManualEditFlags(sid, ManualEditFlags.add(currentSerial.dieditManual, ManualEditFlags.GENRE))
+            }
             val episodes = videoDao.getEpisodesForSerial(sid)
             val epRefs = buildList {
                 for (ep in episodes) {
-                    for (gid in genreIds) {
-                        add(VideoGenreCrossRef(ep.video.id, gid))
-                    }
+                    for (gid in genreIds) add(VideoGenreCrossRef(ep.video.id, gid))
                 }
             }
             if (epRefs.isNotEmpty()) videoDao.insertVideoGenres(epRefs)
         }
     }
 
-    // ===== KOLEKSI (F16) =====
+    // ===== KOLEKSI =====
 
     suspend fun createKoleksi(nama: String, initialVideoIds: List<Long> = emptyList()): Long? {
         val trimmed = nama.trim()
@@ -344,15 +580,10 @@ class VideoRepository @Inject constructor(
 
     suspend fun renameKoleksi(koleksiId: Long, newName: String) {
         val trimmed = newName.trim()
-        if (trimmed.isNotEmpty()) {
-            videoDao.renameKoleksi(koleksiId, trimmed)
-        }
+        if (trimmed.isNotEmpty()) videoDao.renameKoleksi(koleksiId, trimmed)
     }
 
-    suspend fun deleteKoleksi(koleksiId: Long) {
-        // CASCADE only removes rows in koleksi_video; videos themselves remain intact!
-        videoDao.deleteKoleksi(koleksiId)
-    }
+    suspend fun deleteKoleksi(koleksiId: Long) = videoDao.deleteKoleksi(koleksiId)
 
     suspend fun addVideosToKoleksi(koleksiId: Long, videoIds: Collection<Long>) {
         if (videoIds.isEmpty()) return
@@ -363,22 +594,23 @@ class VideoRepository @Inject constructor(
         videoDao.insertKoleksiVideos(refs)
     }
 
-    suspend fun removeVideoFromKoleksi(koleksiId: Long, videoId: Long) {
+    suspend fun removeVideoFromKoleksi(koleksiId: Long, videoId: Long) =
         videoDao.removeVideoFromKoleksi(koleksiId, videoId)
-    }
 
     suspend fun toggleVideoInKoleksi(koleksiId: Long, videoId: Long, currentlyIn: Boolean) {
-        if (currentlyIn) {
-            videoDao.removeVideoFromKoleksi(koleksiId, videoId)
-        } else {
-            addVideosToKoleksi(koleksiId, listOf(videoId))
-        }
+        if (currentlyIn) videoDao.removeVideoFromKoleksi(koleksiId, videoId)
+        else addVideosToKoleksi(koleksiId, listOf(videoId))
     }
 
     // ===== SUBTITLES & SETTINGS =====
 
-    suspend fun findMatchingSubtitles(video: VideoEntity): List<ExternalSubtitleFile> =
-        scanner.findMatchingSubtitles(video)
+    suspend fun findMatchingSubtitles(video: VideoEntity): List<ExternalSubtitleFile> {
+        return if (video.isDrive) {
+            driveApiClient.fetchStrictMatchingSubtitles(video.driveFolderId, video.namaFile)
+        } else {
+            scanner.findMatchingSubtitles(video)
+        }
+    }
 
     suspend fun prepareSubtitleUri(uri: Uri, mimeType: String, delayMs: Long): Uri =
         scanner.prepareSubtitleUri(uri, mimeType, delayMs)
@@ -393,6 +625,8 @@ class VideoRepository @Inject constructor(
     suspend fun setSubtitleStyle(style: SubtitleStyle) = settingsDataStore.setSubtitleStyle(style)
     suspend fun setSubtitleDelayMs(delayMs: Long) = settingsDataStore.setSubtitleDelayMs(delayMs)
     suspend fun setAppLanguage(language: AppLanguage) = settingsDataStore.setAppLanguage(language)
+    suspend fun setDownloadWifiOnly(wifiOnly: Boolean) = settingsDataStore.setDownloadWifiOnly(wifiOnly)
+    suspend fun setTmdbLanguage(lang: String) = settingsDataStore.setTmdbLanguage(lang)
 
     suspend fun addRecentSearch(query: String) = settingsDataStore.addRecentSearch(query)
     suspend fun removeRecentSearch(query: String) = settingsDataStore.removeRecentSearch(query)

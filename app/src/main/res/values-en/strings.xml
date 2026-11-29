@@ -157,8 +157,70 @@
     <string name="language_system">System Default</string>
     <string name="language_id">Bahasa Indonesia</string>
     <string name="language_en">English</string>
-    <string name="settings_about_version">BEOSKOP v1.1.0</string>
-    <string name="settings_about_desc">100% offline local video player. No internet, no account, and no ads.</string>
+    <string name="settings_about_version">BEOSKOP v1.2.0</string>
+    <string name="settings_about_desc">Local video player with optional Google Drive and TMDB metadata support. Your library stays on your device.</string>
+
+    <!-- v1.2 Google Drive -->
+    <string name="drive_section_title">Google Drive (Optional)</string>
+    <string name="drive_connect">Connect Google Drive</string>
+    <string name="drive_disconnect">Sign Out &amp; Revoke Access</string>
+    <string name="drive_not_connected">Not connected</string>
+    <string name="drive_connected_as">Connected: %1$s</string>
+    <string name="drive_add_from_title">From Google Drive</string>
+    <string name="drive_add_from_sub">Browse Drive folders and add videos (stream/download)</string>
+    <string name="drive_browser_title">Google Drive</string>
+    <string name="drive_browser_empty">No videos in this folder.</string>
+    <string name="drive_add_selected">Add (%1$d)</string>
+    <string name="drive_wifi_only_title">Download Over Wi-Fi Only</string>
+    <string name="drive_wifi_only_sub">Save location: Movies/Beoskop</string>
+    <string name="drive_download_offline">Download for Offline</string>
+    <string name="drive_pause_download">Pause Download</string>
+    <string name="drive_resume_download">Resume Download</string>
+    <string name="drive_cancel_download">Cancel</string>
+    <string name="drive_delete_download">Delete Local Download</string>
+    <string name="drive_delete_download_title">Delete Downloaded File?</string>
+    <string name="drive_delete_download_msg">Only the local copy on your phone is deleted. Video returns to streaming mode and the Drive file stays untouched.</string>
+    <string name="drive_cellular_title">Download Using Mobile Data?</string>
+    <string name="drive_cellular_msg">You are currently on cellular data (file size: %1$s). Continue downloading?</string>
+    <string name="drive_cellular_confirm">Download Anyway</string>
+    <string name="drive_need_internet">Internet required to play Drive videos that have not been downloaded.</string>
+    <string name="drive_download_channel">BEOSKOP Downloads</string>
+    <string name="drive_downloading_pct">Downloading… %1$d%%</string>
+    <string name="drive_status_downloaded">Available Offline</string>
+    <string name="drive_status_streaming">Drive Streaming</string>
+    <string name="drive_status_restricted">Restricted by Owner</string>
+    <string name="drive_error_restricted">The owner has disabled downloading this file on Google Drive.</string>
+    <string name="drive_error_quota">Download quota exceeded for this file, please try again later.</string>
+    <string name="drive_error_not_found">File was deleted or moved in Google Drive.</string>
+    <string name="drive_error_reauth">Google Drive session expired. Please reconnect in Settings.</string>
+    <string name="drive_error_disconnected">Connection lost. Your playback position has been saved.</string>
+    <string name="drive_error_stream_http">Unable to stream from Drive (restricted or quota exceeded).</string>
+    <string name="drive_error_size_changed">Drive file size changed during download. Download cancelled.</string>
+    <string name="drive_error_size_mismatch">Downloaded file size mismatch. Please try again.</string>
+    <string name="drive_error_low_storage">Not enough free storage space to download this video.</string>
+    <string name="drive_error_save_failed">Failed to save downloaded video to Movies/Beoskop.</string>
+    <string name="drive_error_generic">Failed to download from Google Drive.</string>
+    <string name="drive_legal_note">Use only for files you own or have permission to download.</string>
+
+    <!-- v1.2 TMDB -->
+    <string name="tmdb_section_title">TMDB Metadata (Optional)</string>
+    <string name="tmdb_api_key_label">TMDB API Key (v3 / v4 Token)</string>
+    <string name="tmdb_api_key_hint">Paste your free TMDB API key here</string>
+    <string name="tmdb_api_key_saved">TMDB API key saved encrypted</string>
+    <string name="tmdb_language_label">TMDB Data Language</string>
+    <string name="tmdb_autofill">Auto-Fill from TMDB</string>
+    <string name="tmdb_bulk_autofill">Bulk Auto-Fill (TMDB)</string>
+    <string name="tmdb_bulk_confirm_title">Auto-Fill from TMDB?</string>
+    <string name="tmdb_bulk_confirm_msg">%1$d videos will be checked and updated for empty fields from TMDB. Manually edited fields will never be overwritten.</string>
+    <string name="tmdb_bulk_progress">Processing %1$d / %2$d…</string>
+    <string name="tmdb_bulk_done">Done: %1$d updated, %2$d skipped.</string>
+    <string name="tmdb_pick_candidate">Choose TMDB Match</string>
+    <string name="tmdb_not_found">Not found on TMDB. Try searching with another title:</string>
+    <string name="tmdb_search_manual_hint">Enter another title</string>
+    <string name="tmdb_no_key_msg">Enter a TMDB API key in Settings to enable auto-fill.</string>
+    <string name="tmdb_synopsis">Synopsis</string>
+    <string name="tmdb_attribution">This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
+    <string name="privacy_summary">Privacy: Library data stays locally on your device. Only optional requests to Google Drive and title/year queries to TMDB leave your device when enabled.</string>
 
     <!-- Player -->
     <string name="player_speed_boost">2x Speed</string>
