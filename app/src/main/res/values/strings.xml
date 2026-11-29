@@ -169,7 +169,10 @@
     <string name="drive_add_from_title">Dari Google Drive</string>
     <string name="drive_add_from_sub">Telusuri folder Drive dan tambahkan video (streaming/unduh)</string>
     <string name="drive_browser_title">Google Drive</string>
+    <string name="drive_tab_my_drive">Drive Saya</string>
+    <string name="drive_tab_shared">Dibagikan ke Saya</string>
     <string name="drive_browser_empty">Folder ini tidak berisi video.</string>
+    <string name="drive_browser_shared_empty">Belum ada folder atau video yang dibagikan ke akun Google ini.</string>
     <string name="drive_add_selected">Tambah (%1$d)</string>
     <string name="drive_wifi_only_title">Unduh Hanya Lewat Wi-Fi</string>
     <string name="drive_wifi_only_sub">Lokasi simpan: Movies/Beoskop</string>

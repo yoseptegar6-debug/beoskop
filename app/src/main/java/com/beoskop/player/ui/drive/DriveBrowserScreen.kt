@@ -1,5 +1,6 @@
 package com.beoskop.player.ui.drive
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,7 +24,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderShared
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.VideoFile
 import androidx.compose.material3.Checkbox
@@ -52,6 +55,7 @@ import com.beoskop.player.data.drive.DriveListResult
 import com.beoskop.player.data.repository.VideoRepository
 import com.beoskop.player.ui.components.GradientActionButton
 import com.beoskop.player.ui.theme.BeoskopBlack
+import com.beoskop.player.ui.theme.BeoskopBlue
 import com.beoskop.player.ui.theme.BeoskopDanger
 import com.beoskop.player.ui.theme.BeoskopSky
 import com.beoskop.player.ui.theme.BeoskopSurface
@@ -67,10 +71,16 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+enum class DriveRootTab {
+    MY_DRIVE,
+    SHARED_WITH_ME
+}
+
 data class FolderBreadcrumb(val id: String, val name: String)
 
 data class DriveBrowserUiState(
-    val breadcrumbs: List<FolderBreadcrumb> = listOf(FolderBreadcrumb("root", "Google Drive")),
+    val activeTab: DriveRootTab = DriveRootTab.MY_DRIVE,
+    val breadcrumbs: List<FolderBreadcrumb> = emptyList(),
     val items: List<DriveItem> = emptyList(),
     val selectedItems: Map<String, DriveItem> = emptyMap(),
     val isLoading: Boolean = true,
@@ -87,13 +97,27 @@ class DriveBrowserViewModel @Inject constructor(
     val uiState: StateFlow<DriveBrowserUiState> = _uiState.asStateFlow()
 
     init {
-        loadFolder("root")
+        loadCurrentLocation()
     }
 
-    fun loadFolder(folderId: String) {
+    fun selectTab(tab: DriveRootTab) {
+        if (_uiState.value.activeTab == tab && _uiState.value.breadcrumbs.isEmpty()) return
+        _uiState.update { it.copy(activeTab = tab, breadcrumbs = emptyList()) }
+        loadCurrentLocation()
+    }
+
+    fun loadCurrentLocation() {
+        val snapshot = _uiState.value
+        val currentFolderId = snapshot.breadcrumbs.lastOrNull()?.id
+        val tab = snapshot.activeTab
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
-            when (val res = repository.listDriveFolder(folderId)) {
+            val res = when {
+                currentFolderId != null -> repository.listDriveFolder(currentFolderId)
+                tab == DriveRootTab.SHARED_WITH_ME -> repository.listDriveSharedWithMe()
+                else -> repository.listDriveFolder("root")
+            }
+            when (res) {
                 is DriveListResult.Success -> {
                     _uiState.update { it.copy(items = res.items, isLoading = false, error = null) }
                 }
@@ -108,18 +132,18 @@ class DriveBrowserViewModel @Inject constructor(
         _uiState.update { state ->
             state.copy(breadcrumbs = state.breadcrumbs + FolderBreadcrumb(folder.id, folder.name))
         }
-        loadFolder(folder.id)
+        loadCurrentLocation()
     }
 
     fun navigateUp(onExit: () -> Unit) {
         val currentCrumbs = _uiState.value.breadcrumbs
-        if (currentCrumbs.size <= 1) {
+        if (currentCrumbs.isEmpty()) {
             onExit()
             return
         }
         val popped = currentCrumbs.dropLast(1)
         _uiState.update { it.copy(breadcrumbs = popped) }
-        loadFolder(popped.last().id)
+        loadCurrentLocation()
     }
 
     fun toggleSelect(item: DriveItem) {
@@ -151,7 +175,20 @@ fun DriveBrowserScreen(
     viewModel: DriveBrowserViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val currentCrumb = state.breadcrumbs.last()
+    BackHandler(enabled = state.breadcrumbs.isNotEmpty()) {
+        viewModel.navigateUp(onExit = onBack)
+    }
+    val rootLabel = if (state.activeTab == DriveRootTab.SHARED_WITH_ME) {
+        stringResource(R.string.drive_tab_shared)
+    } else {
+        stringResource(R.string.drive_tab_my_drive)
+    }
+    val currentTitle = state.breadcrumbs.lastOrNull()?.name ?: stringResource(R.string.drive_browser_title)
+    val breadcrumbPath = if (state.breadcrumbs.isNotEmpty()) {
+        (listOf(rootLabel) + state.breadcrumbs.map { it.name }).joinToString(" / ")
+    } else {
+        null
+    }
 
     Column(
         modifier = Modifier
@@ -179,15 +216,15 @@ fun DriveBrowserScreen(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = currentCrumb.name,
+                    text = currentTitle,
                     style = MaterialTheme.typography.titleLarge,
                     color = BeoskopTextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (state.breadcrumbs.size > 1) {
+                if (breadcrumbPath != null) {
                     Text(
-                        text = state.breadcrumbs.joinToString(" / ") { it.name },
+                        text = breadcrumbPath,
                         style = MaterialTheme.typography.labelSmall,
                         color = BeoskopTextSecondary,
                         maxLines = 1,
@@ -196,6 +233,31 @@ fun DriveBrowserScreen(
                 }
             }
         }
+
+        // My Drive / Shared with me tabs
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+        ) {
+            DriveTabChip(
+                label = stringResource(R.string.drive_tab_my_drive),
+                icon = Icons.Rounded.Cloud,
+                selected = state.activeTab == DriveRootTab.MY_DRIVE,
+                onClick = { viewModel.selectTab(DriveRootTab.MY_DRIVE) },
+                modifier = Modifier.weight(1f)
+            )
+            DriveTabChip(
+                label = stringResource(R.string.drive_tab_shared),
+                icon = Icons.Rounded.FolderShared,
+                selected = state.activeTab == DriveRootTab.SHARED_WITH_ME,
+                onClick = { viewModel.selectTab(DriveRootTab.SHARED_WITH_ME) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when {
@@ -220,18 +282,23 @@ fun DriveBrowserScreen(
                     ) {
                         Text(errText, color = BeoskopDanger, style = MaterialTheme.typography.bodyLarge)
                         Spacer(modifier = Modifier.height(12.dp))
-                        OutlinedButton(onClick = { viewModel.loadFolder(currentCrumb.id) }) {
+                        OutlinedButton(onClick = { viewModel.loadCurrentLocation() }) {
                             Text(stringResource(R.string.action_retry))
                         }
                     }
                 }
 
                 state.items.isEmpty() -> {
+                    val emptyText = if (state.activeTab == DriveRootTab.SHARED_WITH_ME && state.breadcrumbs.isEmpty()) {
+                        stringResource(R.string.drive_browser_shared_empty)
+                    } else {
+                        stringResource(R.string.drive_browser_empty)
+                    }
                     Text(
-                        text = stringResource(R.string.drive_browser_empty),
+                        text = emptyText,
                         style = MaterialTheme.typography.bodyLarge,
                         color = BeoskopTextSecondary,
-                        modifier = Modifier.align(Alignment.Center)
+                        modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp)
                     )
                 }
 
@@ -260,8 +327,14 @@ fun DriveBrowserScreen(
                                     }
                                     .padding(horizontal = 12.dp, vertical = 10.dp)
                             ) {
+                                val itemIcon = when {
+                                    item.isFolder && state.activeTab == DriveRootTab.SHARED_WITH_ME && state.breadcrumbs.isEmpty() ->
+                                        Icons.Rounded.FolderShared
+                                    item.isFolder -> Icons.Rounded.Folder
+                                    else -> Icons.Rounded.VideoFile
+                                }
                                 Icon(
-                                    imageVector = if (item.isFolder) Icons.Rounded.Folder else Icons.Rounded.VideoFile,
+                                    imageVector = itemIcon,
                                     contentDescription = null,
                                     tint = BeoskopSky,
                                     modifier = Modifier.size(26.dp)
@@ -322,5 +395,44 @@ fun DriveBrowserScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun DriveTabChip(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) BeoskopBlue.copy(alpha = 0.22f) else BeoskopSurface)
+            .border(
+                width = 1.dp,
+                color = if (selected) BeoskopSky else BeoskopSurfaceBorder,
+                shape = RoundedCornerShape(10.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 10.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (selected) BeoskopSky else BeoskopTextSecondary,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) BeoskopTextPrimary else BeoskopTextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

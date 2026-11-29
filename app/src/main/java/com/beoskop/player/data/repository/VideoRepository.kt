@@ -127,9 +127,18 @@ class VideoRepository @Inject constructor(
     suspend fun listDriveFolder(folderId: String = "root"): DriveListResult =
         driveApiClient.listFolder(folderId)
 
+    suspend fun listDriveSharedWithMe(): DriveListResult =
+        driveApiClient.listSharedWithMe()
+
     suspend fun importDriveVideos(items: List<DriveItem>): Int {
         var added = 0
-        for (item in items) {
+        for (rawItem in items) {
+            if (rawItem.isFolder) continue
+            val item = if (rawItem.isShortcut) {
+                driveApiClient.getFileMetadata(rawItem.id).getOrNull() ?: rawItem
+            } else {
+                rawItem
+            }
             if (item.isFolder) continue
             val existing = videoDao.getVideoByDriveFileId(item.id)
             if (existing != null) continue

@@ -28,7 +28,8 @@ data class DriveItem(
     val width: Int,
     val height: Int,
     val canDownload: Boolean,
-    val parentFolderId: String?
+    val parentFolderId: String?,
+    val isShortcut: Boolean = false
 )
 
 sealed interface DriveListResult {
@@ -53,13 +54,29 @@ class DriveApiClient @Inject constructor(
         return "https://www.googleapis.com/drive/v3/files/$driveFileId?alt=media"
     }
 
-    suspend fun listFolder(folderId: String = "root"): DriveListResult = withContext(Dispatchers.IO) {
-        val query = "'$folderId' in parents and trashed = false and " +
-            "(mimeType = 'application/vnd.google-apps.folder' or mimeType contains 'video/' or name contains '.mkv' or name contains '.mp4' or name contains '.avi')"
+    private val listFilterClause =
+        "(mimeType = 'application/vnd.google-apps.folder' or " +
+            "mimeType = 'application/vnd.google-apps.shortcut' or " +
+            "mimeType contains 'video/' or " +
+            "name contains '.mkv' or name contains '.mp4' or name contains '.avi' or name contains '.webm' or name contains '.mov')"
 
+    private val listFields =
+        "files(id,name,mimeType,size,videoMediaMetadata,capabilities(canDownload),parents,shortcutDetails(targetId,targetMimeType))"
+
+    suspend fun listFolder(folderId: String = "root"): DriveListResult = withContext(Dispatchers.IO) {
+        val query = "'$folderId' in parents and trashed = false and $listFilterClause"
+        executeFileListQuery(query = query, fallbackParent = folderId)
+    }
+
+    suspend fun listSharedWithMe(): DriveListResult = withContext(Dispatchers.IO) {
+        val query = "sharedWithMe = true and trashed = false and $listFilterClause"
+        executeFileListQuery(query = query, fallbackParent = null)
+    }
+
+    private suspend fun executeFileListQuery(query: String, fallbackParent: String?): DriveListResult {
         val url = "https://www.googleapis.com/drive/v3/files".toHttpUrl().newBuilder()
             .addQueryParameter("q", query)
-            .addQueryParameter("fields", "files(id,name,mimeType,size,videoMediaMetadata,capabilities(canDownload),parents)")
+            .addQueryParameter("fields", listFields)
             .addQueryParameter("orderBy", "folder,name")
             .addQueryParameter("pageSize", "200")
             .addQueryParameter("supportsAllDrives", "true")
@@ -67,21 +84,22 @@ class DriveApiClient @Inject constructor(
             .build()
             .toString()
 
-        when (val res = executeAuthorizedJsonGet(url)) {
+        return when (val res = executeAuthorizedJsonGet(url)) {
             is RawJsonResult.Failure -> DriveListResult.Error(res.error)
             is RawJsonResult.Success -> {
                 val files = res.json.optJSONArray("files")
                 val list = buildList {
+                    val seenIds = mutableSetOf<String>()
                     if (files != null) {
                         for (i in 0 until files.length()) {
                             val obj = files.optJSONObject(i) ?: continue
-                            val item = parseDriveItem(obj, fallbackParent = folderId) ?: continue
-                            if (item.isFolder || isVideo(item.name, item.mimeType)) {
+                            val item = parseDriveItem(obj, fallbackParent = fallbackParent) ?: continue
+                            if ((item.isFolder || isVideo(item.name, item.mimeType)) && seenIds.add(item.id)) {
                                 add(item)
                             }
                         }
                     }
-                }
+                }.sortedWith(compareByDescending<DriveItem> { it.isFolder }.thenBy { it.name.lowercase(Locale.US) })
                 DriveListResult.Success(list)
             }
         }
@@ -186,11 +204,17 @@ class DriveApiClient @Inject constructor(
     }
 
     private fun parseDriveItem(obj: JSONObject, fallbackParent: String?): DriveItem? {
-        val id = obj.optString("id")
+        val rawId = obj.optString("id")
         val name = obj.optString("name")
-        if (id.isBlank() || name.isBlank()) return null
-        val mime = obj.optString("mimeType")
-        val isFolder = mime == "application/vnd.google-apps.folder"
+        if (rawId.isBlank() || name.isBlank()) return null
+        val rawMime = obj.optString("mimeType")
+        val isShortcut = rawMime == "application/vnd.google-apps.shortcut"
+        val shortcutDetails = if (isShortcut) obj.optJSONObject("shortcutDetails") else null
+        val resolvedId = if (isShortcut) shortcutDetails?.optString("targetId").orEmpty() else rawId
+        val resolvedMime = if (isShortcut) shortcutDetails?.optString("targetMimeType").orEmpty() else rawMime
+        if (resolvedId.isBlank()) return null
+
+        val isFolder = resolvedMime == "application/vnd.google-apps.folder"
         val size = obj.optString("size").toLongOrNull() ?: 0L
         val videoMeta = obj.optJSONObject("videoMediaMetadata")
         val durationMs = videoMeta?.optString("durationMillis")?.toLongOrNull() ?: 0L
@@ -200,16 +224,17 @@ class DriveApiClient @Inject constructor(
         val parent = obj.optJSONArray("parents")?.optString(0)?.takeIf { it.isNotBlank() } ?: fallbackParent
 
         return DriveItem(
-            id = id,
+            id = resolvedId,
             name = name,
-            mimeType = mime,
+            mimeType = resolvedMime,
             isFolder = isFolder,
             sizeBytes = size,
             durationMs = durationMs,
             width = width,
             height = height,
             canDownload = canDownload,
-            parentFolderId = parent
+            parentFolderId = parent,
+            isShortcut = isShortcut
         )
     }
 

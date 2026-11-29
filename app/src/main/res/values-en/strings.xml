@@ -169,7 +169,10 @@
     <string name="drive_add_from_title">From Google Drive</string>
     <string name="drive_add_from_sub">Browse Drive folders and add videos (stream/download)</string>
     <string name="drive_browser_title">Google Drive</string>
+    <string name="drive_tab_my_drive">My Drive</string>
+    <string name="drive_tab_shared">Shared with me</string>
     <string name="drive_browser_empty">No videos in this folder.</string>
+    <string name="drive_browser_shared_empty">No folders or videos have been shared with this Google account yet.</string>
     <string name="drive_add_selected">Add (%1$d)</string>
     <string name="drive_wifi_only_title">Download Over Wi-Fi Only</string>
     <string name="drive_wifi_only_sub">Save location: Movies/Beoskop</string>
