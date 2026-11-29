@@ -157,7 +157,7 @@
     <string name="language_system">System Default</string>
     <string name="language_id">Bahasa Indonesia</string>
     <string name="language_en">English</string>
-    <string name="settings_about_version">BEOSKOP v1.2.0</string>
+    <string name="settings_about_version">BEOSKOP v1.2.4</string>
     <string name="settings_about_desc">Local video player with optional Google Drive and TMDB metadata support. Your library stays on your device.</string>
 
     <!-- v1.2 Google Drive -->

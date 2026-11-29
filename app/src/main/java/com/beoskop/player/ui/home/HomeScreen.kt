@@ -10,6 +10,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -100,6 +101,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.beoskop.player.BuildConfig
 import com.beoskop.player.R
 import com.beoskop.player.data.db.GenreEntity
 import com.beoskop.player.data.db.VideoWithProgress
@@ -1042,8 +1044,9 @@ private fun MoreTab(
                         .background(BeoskopBlue.copy(alpha = 0.22f))
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
+                    val versionLabel = "v${BuildConfig.VERSION_NAME.removeSuffix("-debug")}"
                     Text(
-                        text = if (uiState.isDriveConnected) "v1.2 • DRIVE" else "v1.2",
+                        text = if (uiState.isDriveConnected) "$versionLabel • DRIVE" else versionLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = BeoskopSky,
                         fontWeight = FontWeight.Bold
@@ -1412,12 +1415,16 @@ private fun FeaturedHeroCarousel(
     onDetail: (Long) -> Unit
 ) {
     val pagerState = rememberPagerState(pageCount = { items.size })
+    val isDragged by pagerState.interactionSource.collectIsDraggedAsState()
 
-    LaunchedEffect(pagerState.pageCount, pagerState.currentPage) {
-        if (pagerState.pageCount > 1) {
+    LaunchedEffect(pagerState.pageCount, isDragged) {
+        if (pagerState.pageCount <= 1 || isDragged) return@LaunchedEffect
+        while (true) {
             delay(6_000L)
-            val next = (pagerState.currentPage + 1) % pagerState.pageCount
-            pagerState.animateScrollToPage(next)
+            if (!pagerState.isScrollInProgress) {
+                val next = (pagerState.settledPage + 1) % pagerState.pageCount
+                pagerState.animateScrollToPage(next)
+            }
         }
     }
 
