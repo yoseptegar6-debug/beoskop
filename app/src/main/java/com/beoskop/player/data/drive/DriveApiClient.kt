@@ -37,6 +37,12 @@ sealed interface DriveListResult {
     data class Error(val error: DriveApiError) : DriveListResult
 }
 
+sealed interface DriveFolderLookupResult {
+    data class Found(val folder: DriveItem) : DriveFolderLookupResult
+    data object NotFound : DriveFolderLookupResult
+    data class Error(val error: DriveApiError) : DriveFolderLookupResult
+}
+
 @Singleton
 class DriveApiClient @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -71,6 +77,52 @@ class DriveApiClient @Inject constructor(
     suspend fun listSharedWithMe(): DriveListResult = withContext(Dispatchers.IO) {
         val query = "sharedWithMe = true and trashed = false and $listFilterClause"
         executeFileListQuery(query = query, fallbackParent = null)
+    }
+
+    /**
+     * Finds the dedicated BEOSKOP folder (owned in My Drive or shared with this account)
+     * so the Drive browser opens directly inside BEOSKOP without exposing other Drive folders.
+     */
+    suspend fun findBeoskopFolder(folderName: String = "BEOSKOP"): DriveFolderLookupResult = withContext(Dispatchers.IO) {
+        val escaped = folderName.replace("'", "\\'")
+        val query = "trashed = false and " +
+            "(mimeType = 'application/vnd.google-apps.folder' or mimeType = 'application/vnd.google-apps.shortcut') and " +
+            "name = '$escaped'"
+
+        val url = "https://www.googleapis.com/drive/v3/files".toHttpUrl().newBuilder()
+            .addQueryParameter("q", query)
+            .addQueryParameter("fields", "files(id,name,mimeType,parents,ownedByMe,shared,shortcutDetails(targetId,targetMimeType))")
+            .addQueryParameter("pageSize", "50")
+            .addQueryParameter("supportsAllDrives", "true")
+            .addQueryParameter("includeItemsFromAllDrives", "true")
+            .build()
+            .toString()
+
+        when (val res = executeAuthorizedJsonGet(url)) {
+            is RawJsonResult.Failure -> DriveFolderLookupResult.Error(res.error)
+            is RawJsonResult.Success -> {
+                val files = res.json.optJSONArray("files")
+                val candidates = mutableListOf<Pair<DriveItem, Int>>()
+                if (files != null) {
+                    for (i in 0 until files.length()) {
+                        val obj = files.optJSONObject(i) ?: continue
+                        val item = parseDriveItem(obj, fallbackParent = null) ?: continue
+                        if (!item.isFolder) continue
+                        if (!item.name.equals(folderName, ignoreCase = true)) continue
+                        val ownedByMe = obj.optBoolean("ownedByMe", false)
+                        // Prefer owned folder first, then shared folder; prefer direct folder over shortcut.
+                        val score = (if (ownedByMe) 10 else 5) + (if (!item.isShortcut) 2 else 0)
+                        candidates.add(item to score)
+                    }
+                }
+                val best = candidates.maxByOrNull { it.second }?.first
+                if (best != null) {
+                    DriveFolderLookupResult.Found(best)
+                } else {
+                    DriveFolderLookupResult.NotFound
+                }
+            }
+        }
     }
 
     private suspend fun executeFileListQuery(query: String, fallbackParent: String?): DriveListResult {

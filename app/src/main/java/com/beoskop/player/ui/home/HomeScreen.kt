@@ -242,7 +242,8 @@ fun HomeScreen(
                             videoPickerLauncher.launch(arrayOf("video/*", "application/octet-stream"))
                         },
                         onPickFolder = { folderPickerLauncher.launch(null) },
-                        onScanDevice = { triggerMediaStoreScan() }
+                        onScanDevice = { triggerMediaStoreScan() },
+                        onOpenDriveBrowser = onOpenDriveBrowser
                     )
                 }
 
@@ -296,7 +297,8 @@ fun HomeScreen(
                         },
                         onPickFolder = { folderPickerLauncher.launch(null) },
                         onScanDevice = { triggerMediaStoreScan() },
-                        onRescanAll = { viewModel.rescanLibrary(silent = false) }
+                        onRescanAll = { viewModel.rescanLibrary(silent = false) },
+                        onOpenDriveBrowser = onOpenDriveBrowser
                     )
                 }
             }
@@ -487,7 +489,8 @@ private fun BerandaTab(
     onOpenAddSheet: () -> Unit,
     onPickFiles: () -> Unit,
     onPickFolder: () -> Unit,
-    onScanDevice: () -> Unit
+    onScanDevice: () -> Unit,
+    onOpenDriveBrowser: () -> Unit
 ) {
     val listState = rememberLazyListState()
     val isScrolled by remember {
@@ -506,6 +509,8 @@ private fun BerandaTab(
                 HomeSkeletonLoading()
             } else {
                 EmptyLibraryState(
+                    isDriveConnected = uiState.isDriveConnected,
+                    onOpenDriveBrowser = onOpenDriveBrowser,
                     onPickFiles = onPickFiles,
                     onPickFolder = onPickFolder,
                     onScanDevice = onScanDevice
@@ -1002,7 +1007,8 @@ private fun MoreTab(
     onPickFiles: () -> Unit,
     onPickFolder: () -> Unit,
     onScanDevice: () -> Unit,
-    onRescanAll: () -> Unit
+    onRescanAll: () -> Unit,
+    onOpenDriveBrowser: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -1037,7 +1043,7 @@ private fun MoreTab(
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        text = "v1.1 • OFFLINE",
+                        text = if (uiState.isDriveConnected) "v1.2 • DRIVE" else "v1.2",
                         style = MaterialTheme.typography.labelSmall,
                         color = BeoskopSky,
                         fontWeight = FontWeight.Bold
@@ -1112,8 +1118,11 @@ private fun MoreTab(
             }
         }
 
-        // Full Settings (Folders, Playback, Subtitles, Language, About)
-        SettingsContent(viewModel = settingsViewModel)
+        // Full Settings (Drive, TMDB, Folders, Playback, Subtitles, Language, About)
+        SettingsContent(
+            viewModel = settingsViewModel,
+            onOpenDriveBrowser = onOpenDriveBrowser
+        )
     }
 }
 
@@ -1715,6 +1724,8 @@ private fun TypeEmptyState(
 
 @Composable
 private fun EmptyLibraryState(
+    isDriveConnected: Boolean,
+    onOpenDriveBrowser: () -> Unit,
     onPickFiles: () -> Unit,
     onPickFolder: () -> Unit,
     onScanDevice: () -> Unit
@@ -1755,6 +1766,15 @@ private fun EmptyLibraryState(
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(26.dp))
+        if (isDriveConnected) {
+            GradientActionButton(
+                text = stringResource(R.string.drive_open_beoskop_folder),
+                icon = Icons.Rounded.Cloud,
+                onClick = onOpenDriveBrowser,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+        }
         GradientActionButton(
             text = stringResource(R.string.home_scan_device),
             icon = Icons.Rounded.VideoLibrary,

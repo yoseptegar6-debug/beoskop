@@ -21,6 +21,7 @@ import com.beoskop.player.data.db.VideoWithProgress
 import com.beoskop.player.data.drive.DriveApiClient
 import com.beoskop.player.data.drive.DriveAuthManager
 import com.beoskop.player.data.drive.DriveDownloadManager
+import com.beoskop.player.data.drive.DriveFolderLookupResult
 import com.beoskop.player.data.drive.DriveItem
 import com.beoskop.player.data.drive.DriveListResult
 import com.beoskop.player.data.model.SubtitleStyle
@@ -129,6 +130,9 @@ class VideoRepository @Inject constructor(
 
     suspend fun listDriveSharedWithMe(): DriveListResult =
         driveApiClient.listSharedWithMe()
+
+    suspend fun findBeoskopDriveFolder(): DriveFolderLookupResult =
+        driveApiClient.findBeoskopFolder("BEOSKOP")
 
     suspend fun importDriveVideos(items: List<DriveItem>): Int {
         var added = 0

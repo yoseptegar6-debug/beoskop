@@ -151,7 +151,8 @@ fun BeoskopNavGraph() {
 
         composable(Routes.SETTINGS) {
             SettingsScreen(
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                onOpenDriveBrowser = { navController.navigate(Routes.DRIVE_BROWSER) }
             )
         }
     }

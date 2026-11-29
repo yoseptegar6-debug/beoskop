@@ -98,6 +98,7 @@ import com.beoskop.player.util.Formatters
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
+    onOpenDriveBrowser: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val message by viewModel.message.collectAsStateWithLifecycle()
@@ -149,7 +150,10 @@ fun SettingsScreen(
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
-                SettingsContent(viewModel = viewModel)
+                SettingsContent(
+                    viewModel = viewModel,
+                    onOpenDriveBrowser = onOpenDriveBrowser
+                )
             }
         }
     }
@@ -158,7 +162,8 @@ fun SettingsScreen(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsContent(
-    viewModel: SettingsViewModel
+    viewModel: SettingsViewModel,
+    onOpenDriveBrowser: (() -> Unit)? = null
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val isScanning by viewModel.isScanning.collectAsStateWithLifecycle()
@@ -233,6 +238,15 @@ fun SettingsContent(
                     style = MaterialTheme.typography.titleSmall,
                     color = BeoskopSky
                 )
+                if (onOpenDriveBrowser != null) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    GradientActionButton(
+                        text = stringResource(R.string.drive_open_beoskop_folder),
+                        icon = Icons.Rounded.Folder,
+                        onClick = onOpenDriveBrowser,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
