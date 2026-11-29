@@ -157,7 +157,7 @@
     <string name="language_system">Ikuti Sistem</string>
     <string name="language_id">Bahasa Indonesia</string>
     <string name="language_en">English</string>
-    <string name="settings_about_version">BEOSKOP v1.2.5</string>
+    <string name="settings_about_version">BEOSKOP v1.2.6</string>
     <string name="settings_about_desc">Pemutar video lokal dengan dukungan opsional Google Drive dan metadata TMDB. Data library tetap tersimpan di HP kamu.</string>
 
     <!-- v1.2 Google Drive -->

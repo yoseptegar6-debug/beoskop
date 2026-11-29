@@ -22,8 +22,10 @@ import com.beoskop.player.data.drive.DriveApiClient
 import com.beoskop.player.data.drive.DriveAuthManager
 import com.beoskop.player.data.drive.DriveDownloadManager
 import com.beoskop.player.data.drive.DriveFolderLookupResult
+import com.beoskop.player.data.drive.DriveImageCandidate
 import com.beoskop.player.data.drive.DriveItem
 import com.beoskop.player.data.drive.DriveListResult
+import com.beoskop.player.data.drive.DrivePosterMatcher
 import com.beoskop.player.data.model.SubtitleStyle
 import com.beoskop.player.data.scanner.ExternalSubtitleFile
 import com.beoskop.player.data.scanner.VideoScanner
@@ -38,8 +40,12 @@ import com.beoskop.player.util.ManualEditFlags
 import com.beoskop.player.util.MediaFilenameParser
 import com.beoskop.player.util.NetworkMonitor
 import com.beoskop.player.util.NetworkStatus
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -74,6 +80,8 @@ class VideoRepository @Inject constructor(
     val settings: Flow<AppSettings> = settingsDataStore.settingsFlow
     val networkStatus: Flow<NetworkStatus> = networkMonitor.statusFlow
 
+    private val autoEnrichScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     fun currentNetworkStatus(): NetworkStatus = networkMonitor.currentStatus()
     fun observeVideoById(id: Long): Flow<VideoWithProgress?> = videoDao.observeVideoById(id)
     fun observeSerialById(serialId: Long): Flow<SerialWithEpisodes?> = videoDao.observeSerialById(serialId)
@@ -94,11 +102,17 @@ class VideoRepository @Inject constructor(
         }
     }
 
-    suspend fun importVideos(uris: List<Uri>): Int = scanner.importDocumentUris(uris)
+    suspend fun importVideos(uris: List<Uri>): Int {
+        val added = scanner.importDocumentUris(uris)
+        if (added > 0) triggerAutoEnrichMissingInBackground()
+        return added
+    }
 
     suspend fun addAndScanFolder(treeUri: Uri): Int {
         settingsDataStore.addScannedFolder(treeUri.toString())
-        return scanner.scanSafFolder(treeUri)
+        val added = scanner.scanSafFolder(treeUri)
+        if (added > 0) triggerAutoEnrichMissingInBackground()
+        return added
     }
 
     suspend fun removeScannedFolder(uriString: String) = settingsDataStore.removeScannedFolder(uriString)
@@ -114,12 +128,14 @@ class VideoRepository @Inject constructor(
             totalAdded += scanner.scanMediaStore()
         }
         scanner.refreshAvailability()
+        if (totalAdded > 0) triggerAutoEnrichMissingInBackground()
         return totalAdded
     }
 
     suspend fun scanMediaStoreNow(): Int {
         val added = scanner.scanMediaStore()
         scanner.refreshAvailability()
+        if (added > 0) triggerAutoEnrichMissingInBackground()
         return added
     }
 
@@ -136,6 +152,7 @@ class VideoRepository @Inject constructor(
 
     suspend fun importDriveVideos(items: List<DriveItem>): Int {
         var added = 0
+        val newlyInserted = mutableListOf<Pair<Long, String?>>()
         for (rawItem in items) {
             if (rawItem.isFolder) continue
             val item = if (rawItem.isShortcut) {
@@ -172,7 +189,25 @@ class VideoRepository @Inject constructor(
                 driveFolderId = item.parentFolderId,
                 statusUnduh = if (item.canDownload) DownloadStatus.NONE else DownloadStatus.RESTRICTED
             )
-            if (videoDao.insertVideo(entity) > 0L) added++
+            val insertedId = videoDao.insertVideo(entity)
+            if (insertedId > 0L) {
+                added++
+                newlyInserted.add(insertedId to item.thumbnailLink)
+            }
+        }
+        if (newlyInserted.isNotEmpty()) {
+            autoEnrichScope.launch {
+                val folderImagesCache = mutableMapOf<String, List<DriveImageCandidate>>()
+                for ((videoId, thumbLink) in newlyInserted) {
+                    runCatching {
+                        enrichSingleVideoArtwork(
+                            videoId = videoId,
+                            driveThumbnailLink = thumbLink,
+                            folderImagesCache = folderImagesCache
+                        )
+                    }
+                }
+            }
         }
         return added
     }
@@ -318,30 +353,142 @@ class VideoRepository @Inject constructor(
         var updated = 0
         var skipped = 0
         val total = videos.size
-        val lang = settingsDataStore.settingsFlow.first().tmdbLanguage
+        val folderImagesCache = mutableMapOf<String, List<DriveImageCandidate>>()
 
         videos.forEachIndexed { index, item ->
             onProgress(index + 1, total)
-            val v = item.video
-            val isTv = v.jenis == MediaJenis.SERIAL
-            val parsed = MediaFilenameParser.parse(v.namaFile)
-            val query = if (isTv) parsed.seriesTitle ?: v.judul else v.judul
-            val year = v.tahun ?: parsed.year
+            val didUpdate = runCatching {
+                enrichSingleVideoArtwork(
+                    videoId = item.video.id,
+                    driveThumbnailLink = null,
+                    folderImagesCache = folderImagesCache
+                )
+            }.getOrDefault(false)
+            if (didUpdate) updated++ else skipped++
+        }
+        return BulkTmdbSummary(updated = updated, skipped = skipped, total = total)
+    }
 
+    private fun triggerAutoEnrichMissingInBackground() {
+        if (!tmdbClient.hasApiKey() || !networkMonitor.currentStatus().isOnline) return
+        autoEnrichScope.launch {
+            val all = runCatching { videoDao.getAllVideoEntities() }.getOrDefault(emptyList())
+            val targets = all.filter {
+                it.pathPoster.isNullOrBlank() &&
+                    it.tmdbId == null &&
+                    !ManualEditFlags.has(it.dieditManual, ManualEditFlags.POSTER)
+            }
+            val folderImagesCache = mutableMapOf<String, List<DriveImageCandidate>>()
+            for (video in targets) {
+                runCatching {
+                    enrichSingleVideoArtwork(
+                        videoId = video.id,
+                        driveThumbnailLink = null,
+                        folderImagesCache = folderImagesCache
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * 3-layer automatic artwork & metadata pipeline:
+     * Layer 1: Custom image (.jpg/.png/.webp) alongside video in the same Google Drive folder.
+     * Layer 2: TMDB auto-fill (poster if still empty + synopsis, rating, genres, year, country).
+     * Layer 3: Google Drive auto-generated video thumbnail fallback when not on TMDB.
+     */
+    private suspend fun enrichSingleVideoArtwork(
+        videoId: Long,
+        driveThumbnailLink: String?,
+        folderImagesCache: MutableMap<String, List<DriveImageCandidate>>
+    ): Boolean {
+        val initial = videoDao.getVideoById(videoId) ?: return false
+        val v = initial.video
+        var updatedAnything = false
+
+        // Layer 1: Custom poster image stored in the same Google Drive folder
+        if (v.isDrive &&
+            v.pathPoster.isNullOrBlank() &&
+            !ManualEditFlags.has(v.dieditManual, ManualEditFlags.POSTER) &&
+            !v.driveFolderId.isNullOrBlank()
+        ) {
+            val images = folderImagesCache.getOrPut(v.driveFolderId) {
+                driveApiClient.listImagesInFolder(v.driveFolderId)
+            }
+            val serialTitle = v.serialId?.let { videoDao.getSerialById(it)?.serial?.judul }
+            val matchedImage = DrivePosterMatcher.findMatchingImage(
+                videoFileName = v.namaFile,
+                imagesInSameFolder = images,
+                serialTitle = serialTitle
+            )
+            if (matchedImage != null) {
+                val posterPath = driveApiClient.downloadDrivePoster(
+                    imageFileId = matchedImage.id,
+                    imageFileName = matchedImage.name,
+                    prefix = "poster",
+                    entityId = v.id
+                )
+                if (posterPath != null) {
+                    videoDao.updatePosterPath(v.id, posterPath)
+                    updatedAnything = true
+                    if (v.serialId != null) {
+                        val serial = videoDao.getSerialById(v.serialId)?.serial
+                        if (serial != null &&
+                            serial.pathPoster.isNullOrBlank() &&
+                            !ManualEditFlags.has(serial.dieditManual, ManualEditFlags.POSTER)
+                        ) {
+                            videoDao.updateSerialPoster(serial.id, posterPath)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Layer 2: TMDB metadata & poster (never overwrites Layer 1 poster or manual edits)
+        val afterLayer1 = videoDao.getVideoById(videoId) ?: return updatedAnything
+        val lv = afterLayer1.video
+        if (tmdbClient.hasApiKey() && (lv.tmdbId == null || lv.pathPoster.isNullOrBlank())) {
+            val isTv = lv.jenis == MediaJenis.SERIAL
+            val parsed = MediaFilenameParser.parse(lv.namaFile)
+            val query = if (isTv) parsed.seriesTitle ?: lv.judul else lv.judul
+            val year = lv.tahun ?: parsed.year
+            val lang = settingsDataStore.settingsFlow.first().tmdbLanguage
             val candidates = tmdbClient.searchCandidates(query, year, isTv, lang)
             when (val outcome = TmdbMatcher.evaluateCandidates(query, year, candidates)) {
                 is TmdbMatchOutcome.ExactMatch -> {
                     val detail = tmdbClient.fetchDetails(outcome.candidate.tmdbId, isTv, lang)
-                    if (detail != null && applyTmdbDetailToVideo(item, detail)) {
-                        updated++
-                    } else {
-                        skipped++
+                    if (detail != null && applyTmdbDetailToVideo(afterLayer1, detail)) {
+                        updatedAnything = true
+                        if (isTv && lv.serialId != null) {
+                            val serial = videoDao.getSerialById(lv.serialId)?.serial
+                            if (serial != null && (serial.pathPoster.isNullOrBlank() || serial.tmdbId == null)) {
+                                applyTmdbMatchToSerial(lv.serialId, detail.tmdbId)
+                            }
+                        }
                     }
                 }
-                else -> skipped++
+                else -> Unit
             }
         }
-        return BulkTmdbSummary(updated = updated, skipped = skipped, total = total)
+
+        // Layer 3: Google Drive auto-generated video thumbnail fallback
+        val afterLayer2 = videoDao.getVideoById(videoId)?.video ?: return updatedAnything
+        if (afterLayer2.isDrive &&
+            afterLayer2.pathPoster.isNullOrBlank() &&
+            afterLayer2.pathThumbnail.isNullOrBlank()
+        ) {
+            val thumbUrl = driveThumbnailLink?.takeIf { it.isNotBlank() }
+                ?: afterLayer2.driveFileId?.let { driveApiClient.getFileMetadata(it).getOrNull()?.thumbnailLink }
+            if (!thumbUrl.isNullOrBlank()) {
+                val localThumb = driveApiClient.downloadDriveThumbnail(thumbUrl, afterLayer2.id)
+                if (localThumb != null) {
+                    videoDao.updateThumbnailPath(afterLayer2.id, localThumb)
+                    updatedAnything = true
+                }
+            }
+        }
+
+        return updatedAnything
     }
 
     // ===== VIDEO MUTATIONS (with Manual Edit Protection!) =====

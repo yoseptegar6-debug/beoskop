@@ -29,7 +29,8 @@ data class DriveItem(
     val height: Int,
     val canDownload: Boolean,
     val parentFolderId: String?,
-    val isShortcut: Boolean = false
+    val isShortcut: Boolean = false,
+    val thumbnailLink: String? = null
 )
 
 sealed interface DriveListResult {
@@ -52,6 +53,12 @@ class DriveApiClient @Inject constructor(
     private val driveSubCacheDir: File
         get() = File(context.cacheDir, "drive_subtitles").apply { mkdirs() }
 
+    private val postersDir: File
+        get() = File(context.filesDir, "posters").apply { mkdirs() }
+
+    private val thumbnailsDir: File
+        get() = File(context.filesDir, "thumbnails").apply { mkdirs() }
+
     private val videoExtensions = setOf(
         "mp4", "mkv", "webm", "avi", "mov", "m4v", "3gp", "ts", "flv", "wmv", "mpg", "mpeg"
     )
@@ -67,7 +74,7 @@ class DriveApiClient @Inject constructor(
             "name contains '.mkv' or name contains '.mp4' or name contains '.avi' or name contains '.webm' or name contains '.mov')"
 
     private val listFields =
-        "files(id,name,mimeType,size,videoMediaMetadata,capabilities(canDownload),parents,shortcutDetails(targetId,targetMimeType))"
+        "files(id,name,mimeType,size,videoMediaMetadata,capabilities(canDownload),parents,thumbnailLink,shortcutDetails(targetId,targetMimeType))"
 
     suspend fun listFolder(folderId: String = "root"): DriveListResult = withContext(Dispatchers.IO) {
         val query = "'$folderId' in parents and trashed = false and $listFilterClause"
@@ -159,7 +166,7 @@ class DriveApiClient @Inject constructor(
 
     suspend fun getFileMetadata(driveFileId: String): Result<DriveItem> = withContext(Dispatchers.IO) {
         val url = "https://www.googleapis.com/drive/v3/files/$driveFileId".toHttpUrl().newBuilder()
-            .addQueryParameter("fields", "id,name,mimeType,size,videoMediaMetadata,capabilities(canDownload),parents")
+            .addQueryParameter("fields", "id,name,mimeType,size,videoMediaMetadata,capabilities(canDownload),parents,thumbnailLink")
             .addQueryParameter("supportsAllDrives", "true")
             .build()
             .toString()
@@ -237,6 +244,104 @@ class DriveApiClient @Inject constructor(
         matched
     }
 
+    /**
+     * Lists image files (.jpg/.jpeg/.png/.webp) inside a Google Drive folder for Layer 1 custom poster matching.
+     */
+    suspend fun listImagesInFolder(folderId: String?): List<DriveImageCandidate> = withContext(Dispatchers.IO) {
+        if (folderId.isNullOrBlank()) return@withContext emptyList()
+        val query = "'$folderId' in parents and trashed = false and " +
+            "(mimeType contains 'image/' or name contains '.jpg' or name contains '.jpeg' or name contains '.png' or name contains '.webp')"
+        val url = "https://www.googleapis.com/drive/v3/files".toHttpUrl().newBuilder()
+            .addQueryParameter("q", query)
+            .addQueryParameter("fields", "files(id,name,mimeType,shortcutDetails(targetId,targetMimeType))")
+            .addQueryParameter("pageSize", "200")
+            .addQueryParameter("supportsAllDrives", "true")
+            .addQueryParameter("includeItemsFromAllDrives", "true")
+            .build()
+            .toString()
+
+        val json = when (val res = executeAuthorizedJsonGet(url)) {
+            is RawJsonResult.Success -> res.json
+            is RawJsonResult.Failure -> return@withContext emptyList()
+        }
+        val files = json.optJSONArray("files") ?: return@withContext emptyList()
+        buildList {
+            for (i in 0 until files.length()) {
+                val obj = files.optJSONObject(i) ?: continue
+                val rawId = obj.optString("id")
+                val name = obj.optString("name")
+                if (rawId.isBlank() || name.isBlank()) continue
+                val rawMime = obj.optString("mimeType")
+                val resolvedId = if (rawMime == "application/vnd.google-apps.shortcut") {
+                    obj.optJSONObject("shortcutDetails")?.optString("targetId").orEmpty()
+                } else rawId
+                if (resolvedId.isNotBlank() && DrivePosterMatcher.isImageFile(name)) {
+                    add(DriveImageCandidate(id = resolvedId, name = name))
+                }
+            }
+        }
+    }
+
+    /**
+     * Downloads a custom poster image from Google Drive into app-private storage (Layer 1).
+     */
+    suspend fun downloadDrivePoster(
+        imageFileId: String,
+        imageFileName: String,
+        prefix: String,
+        entityId: Long
+    ): String? = withContext(Dispatchers.IO) {
+        val token = authManager.getAccessToken() ?: return@withContext null
+        val ext = DrivePosterMatcher.extensionOf(imageFileName)
+        val dest = File(postersDir, "${prefix}_drive_${entityId}_${System.currentTimeMillis()}.$ext")
+        val ok = downloadSmallFile(imageFileId, token, dest) || run {
+            val fresh = authManager.getAccessToken(forceRefresh = true) ?: return@run false
+            downloadSmallFile(imageFileId, fresh, dest)
+        }
+        if (ok) dest.absolutePath else {
+            runCatching { dest.delete() }
+            null
+        }
+    }
+
+    /**
+     * Downloads Google Drive's auto-generated video thumbnail as Layer 3 fallback when neither
+     * a custom Drive poster nor a TMDB match is available.
+     */
+    suspend fun downloadDriveThumbnail(
+        thumbnailLink: String,
+        entityId: Long
+    ): String? = withContext(Dispatchers.IO) {
+        val upgraded = DrivePosterMatcher.upgradeThumbnailSize(thumbnailLink, 640)
+        val dest = File(thumbnailsDir, "dthumb_${entityId}.jpg")
+        val token = authManager.getAccessToken()
+
+        val candidates = if (upgraded != thumbnailLink) listOf(upgraded, thumbnailLink) else listOf(thumbnailLink)
+        for (url in candidates) {
+            if (downloadUrlToFile(url, token, dest)) return@withContext dest.absolutePath
+            if (downloadUrlToFile(url, null, dest)) return@withContext dest.absolutePath
+        }
+        runCatching { dest.delete() }
+        null
+    }
+
+    private fun downloadUrlToFile(url: String, bearerToken: String?, dest: File): Boolean {
+        return runCatching {
+            val builder = Request.Builder().url(url).get()
+            if (!bearerToken.isNullOrBlank()) {
+                builder.header("Authorization", "Bearer $bearerToken")
+            }
+            okHttpClient.newCall(builder.build()).execute().use { resp ->
+                if (!resp.isSuccessful) return@use false
+                val body = resp.body ?: return@use false
+                body.byteStream().use { input ->
+                    FileOutputStream(dest).use { output -> input.copyTo(output) }
+                }
+                dest.exists() && dest.length() > 0L
+            }
+        }.getOrDefault(false)
+    }
+
     private fun downloadSmallFile(fileId: String, token: String, dest: File): Boolean {
         return runCatching {
             val req = Request.Builder()
@@ -274,6 +379,7 @@ class DriveApiClient @Inject constructor(
         val height = videoMeta?.optInt("height", 0) ?: 0
         val canDownload = obj.optJSONObject("capabilities")?.optBoolean("canDownload", true) ?: true
         val parent = obj.optJSONArray("parents")?.optString(0)?.takeIf { it.isNotBlank() } ?: fallbackParent
+        val thumbnailLink = obj.optString("thumbnailLink").takeIf { it.isNotBlank() }
 
         return DriveItem(
             id = resolvedId,
@@ -286,7 +392,8 @@ class DriveApiClient @Inject constructor(
             height = height,
             canDownload = canDownload,
             parentFolderId = parent,
-            isShortcut = isShortcut
+            isShortcut = isShortcut,
+            thumbnailLink = thumbnailLink
         )
     }
 
