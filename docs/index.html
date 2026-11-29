@@ -1,0 +1,1915 @@
+<!DOCTYPE html>
+<html lang="id" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BEOSKOP v1.2.6 — Private Cinema Android Video Player | Portfolio Showcase</title>
+  <meta name="description" content="BEOSKOP adalah aplikasi pemutar video Android native berbasis Kotlin & Jetpack Compose dengan perpustakaan pintar, streaming & unduhan Google Drive pribadi, serta sistem poster otomatis 3 lapis + TMDB." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-black: #04060a;
+      --bg-base: #070a10;
+      --bg-surface: #0f131c;
+      --bg-elevated: #151b27;
+      --border: rgba(90, 169, 255, 0.14);
+      --border-strong: rgba(90, 169, 255, 0.34);
+      --blue: #1e6bff;
+      --blue-deep: #0f47c7;
+      --sky: #5aa9ff;
+      --cyan: #38d9ff;
+      --text-primary: #f5f8ff;
+      --text-secondary: #9aa7bd;
+      --text-muted: #65728a;
+      --danger: #ff4d6d;
+      --success: #22c55e;
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --radius-sm: 10px;
+      --shadow-glow: 0 20px 60px rgba(30, 107, 255, 0.18);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--bg-black);
+      color: var(--text-primary);
+      line-height: 1.65;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    /* Ambient Background Glows */
+    .ambient-bg {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: -1;
+      overflow: hidden;
+    }
+    .ambient-bg::before {
+      content: "";
+      position: absolute;
+      top: -180px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 920px;
+      height: 520px;
+      background: radial-gradient(ellipse at center, rgba(30, 107, 255, 0.22) 0%, rgba(15, 71, 199, 0.06) 45%, transparent 72%);
+      filter: blur(24px);
+    }
+    .ambient-bg::after {
+      content: "";
+      position: absolute;
+      bottom: -220px;
+      right: -120px;
+      width: 680px;
+      height: 480px;
+      background: radial-gradient(circle, rgba(90, 169, 255, 0.12) 0%, transparent 65%);
+      filter: blur(40px);
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Navbar */
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(4, 6, 10, 0.78);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      height: 72px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      font-size: 1.05rem;
+    }
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--blue), var(--sky));
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 1.15rem;
+      color: #fff;
+      box-shadow: 0 8px 24px rgba(30, 107, 255, 0.42);
+      letter-spacing: 0;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+    .nav-links a:hover {
+      color: var(--text-primary);
+    }
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .lang-toggle {
+      display: inline-flex;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+    }
+    .lang-btn {
+      border: 0;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .lang-btn.active {
+      background: var(--blue);
+      color: #fff;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      padding: 13px 22px;
+      border-radius: 13px;
+      font-weight: 700;
+      font-size: 0.94rem;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+    }
+    .btn:hover {
+      transform: translateY(-2px);
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--blue) 0%, #3a86ff 100%);
+      color: #fff;
+      border-color: rgba(90, 169, 255, 0.45);
+      box-shadow: 0 12px 32px rgba(30, 107, 255, 0.36);
+    }
+    .btn-primary:hover {
+      box-shadow: 0 16px 40px rgba(30, 107, 255, 0.5);
+    }
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+    .btn-secondary:hover {
+      background: rgba(90, 169, 255, 0.12);
+      border-color: var(--sky);
+    }
+    .btn-sm {
+      padding: 9px 15px;
+      font-size: 0.84rem;
+      border-radius: 10px;
+    }
+
+    /* Hero Section */
+    .hero {
+      padding: 72px 0 64px;
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 48px;
+      align-items: center;
+    }
+    .pill-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(30, 107, 255, 0.14);
+      border: 1px solid rgba(90, 169, 255, 0.38);
+      color: var(--sky);
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      margin-bottom: 22px;
+    }
+    .pill-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--sky);
+      box-shadow: 0 0 10px var(--sky);
+    }
+    .hero h1 {
+      font-size: clamp(2.35rem, 4.4vw, 3.65rem);
+      font-weight: 800;
+      line-height: 1.12;
+      letter-spacing: -0.025em;
+      margin-bottom: 20px;
+    }
+    .gradient-text {
+      background: linear-gradient(135deg, #ffffff 15%, var(--sky) 65%, var(--blue) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .hero-lead {
+      font-size: 1.07rem;
+      color: var(--text-secondary);
+      max-width: 580px;
+      margin-bottom: 30px;
+    }
+    .hero-cta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-bottom: 32px;
+    }
+    .hero-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .hero-meta span {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    /* Interactive Phone Mockup */
+    .phone-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+    }
+    .phone-switcher {
+      display: inline-flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      background: var(--bg-surface);
+      padding: 5px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+    }
+    .screen-tab {
+      border: 0;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 7px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .screen-tab.active {
+      background: linear-gradient(135deg, var(--blue), #3b82f6);
+      color: #fff;
+      box-shadow: 0 6px 18px rgba(30, 107, 255, 0.35);
+    }
+
+    .phone-frame {
+      width: 312px;
+      height: 620px;
+      border-radius: 38px;
+      background: #020305;
+      border: 6px solid #1b2232;
+      box-shadow: 0 32px 90px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(90, 169, 255, 0.22), 0 0 80px rgba(30, 107, 255, 0.18);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .phone-notch {
+      height: 26px;
+      padding: 8px 20px 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: #d7e2f8;
+      background: rgba(0, 0, 0, 0.45);
+      z-index: 4;
+    }
+    .phone-screen {
+      flex: 1;
+      display: none;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+      background: #000;
+    }
+    .phone-screen.active {
+      display: flex;
+      animation: fadeScreen 0.28s ease;
+    }
+    @keyframes fadeScreen {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Mockup 1: Home */
+    .mock-hero {
+      height: 285px;
+      background:
+        linear-gradient(180deg, rgba(0,0,0,0.4) 0%, rgba(0,0,0,0.1) 35%, rgba(0,0,0,0.92) 90%, #000 100%),
+        radial-gradient(circle at 70% 25%, rgba(90,169,255,0.45), rgba(30,107,255,0.22) 38%, #0a1020 78%);
+      padding: 12px 14px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+    }
+    .mock-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .mock-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.82rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+    }
+    .mock-brand-b {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: linear-gradient(135deg, var(--blue), var(--sky));
+      display: grid;
+      place-items: center;
+      font-size: 0.72rem;
+      letter-spacing: 0;
+    }
+    .mock-search-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.12);
+      display: grid;
+      place-items: center;
+      font-size: 0.72rem;
+    }
+    .mock-badges {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .m-chip {
+      font-size: 0.58rem;
+      font-weight: 800;
+      padding: 3px 7px;
+      border-radius: 5px;
+      background: rgba(30, 107, 255, 0.28);
+      border: 1px solid rgba(90, 169, 255, 0.45);
+      color: var(--sky);
+    }
+    .m-chip.neutral {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: transparent;
+      color: #fff;
+    }
+    .mock-hero-title {
+      font-size: 1.05rem;
+      font-weight: 800;
+      line-height: 1.2;
+      margin-bottom: 4px;
+    }
+    .mock-hero-sub {
+      font-size: 0.65rem;
+      color: var(--text-secondary);
+      margin-bottom: 10px;
+    }
+    .mock-hero-btns {
+      display: flex;
+      gap: 8px;
+    }
+    .m-btn {
+      flex: 1;
+      text-align: center;
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 8px 10px;
+      border-radius: 9px;
+    }
+    .m-btn.blue {
+      background: linear-gradient(135deg, var(--blue), #438bff);
+      color: #fff;
+    }
+    .m-btn.glass {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #fff;
+    }
+    .mock-dots {
+      display: flex;
+      justify-content: center;
+      gap: 5px;
+      margin-top: 8px;
+    }
+    .mock-dots span {
+      width: 6px;
+      height: 4px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.25);
+    }
+    .mock-dots span.on {
+      width: 18px;
+      background: var(--blue);
+    }
+    .mock-shelf {
+      padding: 10px 14px;
+    }
+    .mock-shelf-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.74rem;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+    .mock-shelf-head span:first-child {
+      border-left: 3px solid var(--blue);
+      padding-left: 7px;
+    }
+    .mock-shelf-head small {
+      color: var(--sky);
+      font-size: 0.64rem;
+    }
+    .mock-posters {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .m-poster {
+      border-radius: 9px;
+      overflow: hidden;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+    }
+    .m-poster-art {
+      height: 112px;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      font-size: 0.54rem;
+      font-weight: 800;
+    }
+    .m-poster-art.p1 { background: linear-gradient(160deg, #1b3b75, #0a1428); }
+    .m-poster-art.p2 { background: linear-gradient(160deg, #144d53, #091b24); }
+    .m-poster-art.p3 { background: linear-gradient(160deg, #3c225c, #110b22); }
+    .m-tag {
+      align-self: flex-start;
+      padding: 2px 5px;
+      border-radius: 4px;
+      background: rgba(0, 0, 0, 0.6);
+      color: var(--sky);
+    }
+    .m-prog {
+      height: 3px;
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .m-prog > i {
+      display: block;
+      height: 100%;
+      width: 68%;
+      background: var(--blue);
+    }
+    .m-poster-name {
+      padding: 5px 6px;
+      font-size: 0.6rem;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mock-fab {
+      position: absolute;
+      right: 12px;
+      bottom: 62px;
+      background: linear-gradient(135deg, var(--blue), #438bff);
+      border: 1px solid rgba(90, 169, 255, 0.55);
+      box-shadow: 0 8px 20px rgba(30, 107, 255, 0.5);
+      padding: 8px 13px;
+      border-radius: 12px;
+      font-size: 0.7rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .mock-bottom-nav {
+      margin-top: auto;
+      height: 50px;
+      background: #0a0d14;
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      align-items: center;
+      text-align: center;
+      font-size: 0.55rem;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+    .mock-bottom-nav .active {
+      color: var(--sky);
+    }
+
+    /* Mockup 2: Drive BEOSKOP Folder */
+    .mock-header {
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.82rem;
+      font-weight: 800;
+    }
+    .mock-drive-list {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+    }
+    .mock-drive-item {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 10px 11px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.7rem;
+    }
+    .mock-drive-item.selected {
+      border-color: var(--sky);
+      background: rgba(30, 107, 255, 0.12);
+    }
+    .mock-drive-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: rgba(30, 107, 255, 0.18);
+      color: var(--sky);
+      display: grid;
+      place-items: center;
+      font-size: 0.85rem;
+      flex-shrink: 0;
+    }
+    .mock-drive-meta {
+      flex: 1;
+      min-width: 0;
+    }
+    .mock-drive-meta strong {
+      display: block;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-size: 0.71rem;
+    }
+    .mock-drive-meta small {
+      color: var(--text-secondary);
+      font-size: 0.6rem;
+    }
+    .mock-check {
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+      border: 1.5px solid var(--sky);
+      display: grid;
+      place-items: center;
+      font-size: 0.62rem;
+      color: #fff;
+    }
+    .mock-drive-item.selected .mock-check {
+      background: var(--blue);
+      border-color: var(--blue);
+    }
+    .mock-drive-footer {
+      padding: 12px;
+      background: var(--bg-surface);
+      border-top: 1px solid var(--border);
+    }
+
+    /* Mockup 3: Detail & TMDB */
+    .mock-detail-banner {
+      height: 175px;
+      background:
+        linear-gradient(180deg, rgba(0,0,0,0.25), #000),
+        radial-gradient(circle at 30% 30%, rgba(56, 217, 255, 0.38), rgba(30, 107, 255, 0.2) 50%, #090e1a 85%);
+      padding: 14px;
+      display: flex;
+      align-items: flex-end;
+      gap: 12px;
+    }
+    .mock-detail-poster {
+      width: 72px;
+      height: 104px;
+      border-radius: 9px;
+      background: linear-gradient(145deg, #1d4ed8, #0f172a);
+      border: 1px solid rgba(90, 169, 255, 0.45);
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      padding: 6px;
+      font-size: 0.56rem;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+    .mock-detail-body {
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 0.7rem;
+    }
+    .mock-genre-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .mock-genre-pill {
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      font-size: 0.58rem;
+      color: var(--sky);
+      font-weight: 700;
+    }
+    .mock-box {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 10px;
+      font-size: 0.64rem;
+      color: var(--text-secondary);
+    }
+
+    /* Mockup 4: Player */
+    .mock-player {
+      flex: 1;
+      background:
+        radial-gradient(circle at 50% 42%, rgba(30, 107, 255, 0.32), #05070c 68%);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .mock-hud-center {
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      margin: 16px 0;
+    }
+    .mock-play-circle {
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--blue), var(--sky));
+      display: grid;
+      place-items: center;
+      font-size: 1.2rem;
+      box-shadow: 0 0 28px rgba(30, 107, 255, 0.65);
+    }
+    .mock-sub-preview {
+      text-align: center;
+      background: rgba(0, 0, 0, 0.65);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: #fff;
+      text-shadow: 0 2px 4px #000;
+    }
+    .mock-next-toast {
+      align-self: flex-end;
+      background: rgba(15, 19, 28, 0.92);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 0.62rem;
+    }
+    .mock-seekbar {
+      height: 4px;
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 4px;
+      margin: 8px 0 6px;
+      overflow: hidden;
+    }
+    .mock-seekbar > i {
+      display: block;
+      width: 54%;
+      height: 100%;
+      background: linear-gradient(90deg, var(--blue), var(--sky));
+    }
+
+    /* Stats Strip */
+    .stats-strip {
+      padding: 20px 0 56px;
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 14px;
+    }
+    .stat-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 20px 18px;
+      text-align: center;
+    }
+    .stat-card strong {
+      display: block;
+      font-size: 1.45rem;
+      font-weight: 800;
+      color: var(--sky);
+      margin-bottom: 4px;
+    }
+    .stat-card span {
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    /* Sections */
+    section {
+      padding: 72px 0;
+    }
+    .section-head {
+      max-width: 720px;
+      margin-bottom: 42px;
+    }
+    .section-kicker {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--sky);
+      margin-bottom: 10px;
+    }
+    .section-head h2 {
+      font-size: clamp(1.75rem, 3vw, 2.5rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+      margin-bottom: 12px;
+    }
+    .section-head p {
+      color: var(--text-secondary);
+      font-size: 1rem;
+    }
+
+    /* Bento Feature Grid */
+    .bento-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+    .feature-card {
+      background: linear-gradient(180deg, rgba(19, 25, 38, 0.9), rgba(12, 16, 24, 0.95));
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 26px;
+      transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+    }
+    .feature-card:hover {
+      transform: translateY(-4px);
+      border-color: var(--border-strong);
+      box-shadow: var(--shadow-glow);
+    }
+    .feature-card.span-2 {
+      grid-column: span 2;
+    }
+    .f-icon {
+      width: 46px;
+      height: 46px;
+      border-radius: 13px;
+      background: rgba(30, 107, 255, 0.16);
+      border: 1px solid rgba(90, 169, 255, 0.3);
+      color: var(--sky);
+      display: grid;
+      place-items: center;
+      margin-bottom: 18px;
+    }
+    .feature-card h3 {
+      font-size: 1.15rem;
+      font-weight: 800;
+      margin-bottom: 10px;
+    }
+    .feature-card p {
+      font-size: 0.92rem;
+      color: var(--text-secondary);
+      margin-bottom: 16px;
+    }
+    .feature-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 0.86rem;
+      color: #c8d4ea;
+    }
+    .feature-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .feature-list li::before {
+      content: "✦";
+      color: var(--sky);
+      font-size: 0.72rem;
+      margin-top: 3px;
+      flex-shrink: 0;
+    }
+
+    /* 3-Layer Poster Pipeline */
+    .pipeline-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+      position: relative;
+    }
+    .layer-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 26px;
+      position: relative;
+      overflow: hidden;
+    }
+    .layer-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, var(--blue), var(--cyan));
+    }
+    .layer-num {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.76rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--sky);
+      background: rgba(30, 107, 255, 0.14);
+      padding: 5px 11px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+    .layer-card h3 {
+      font-size: 1.12rem;
+      font-weight: 800;
+      margin-bottom: 10px;
+    }
+    .layer-card p {
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+      margin-bottom: 14px;
+    }
+    .code-pill {
+      display: inline-block;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.78rem;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: rgba(0, 0, 0, 0.55);
+      border: 1px solid var(--border);
+      color: #a7d0ff;
+    }
+
+    /* Architecture & Tech Stack */
+    .arch-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 24px;
+      align-items: stretch;
+    }
+    .panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 28px;
+    }
+    .panel h3 {
+      font-size: 1.15rem;
+      font-weight: 800;
+      margin-bottom: 16px;
+    }
+    .stack-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .stack-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 14px;
+      border-radius: 11px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: #dce7fa;
+    }
+    .stack-tag small {
+      color: var(--sky);
+      font-weight: 600;
+    }
+    .arch-layers {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .arch-row {
+      background: rgba(4, 6, 10, 0.6);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .arch-row strong {
+      font-size: 0.9rem;
+      color: var(--sky);
+    }
+    .arch-row span {
+      font-size: 0.84rem;
+      color: var(--text-secondary);
+      text-align: right;
+    }
+
+    /* Timeline */
+    .timeline {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+    .ver-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .ver-card.latest {
+      border-color: var(--sky);
+      background: linear-gradient(180deg, rgba(30, 107, 255, 0.14), rgba(15, 19, 28, 0.96));
+    }
+    .ver-badge {
+      display: inline-flex;
+      align-self: flex-start;
+      padding: 4px 10px;
+      border-radius: 7px;
+      font-size: 0.76rem;
+      font-weight: 800;
+      background: rgba(30, 107, 255, 0.2);
+      color: var(--sky);
+    }
+    .ver-card.latest .ver-badge {
+      background: var(--blue);
+      color: #fff;
+    }
+    .ver-card h4 {
+      font-size: 1rem;
+      font-weight: 800;
+    }
+    .ver-card p {
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+    }
+
+    /* Privacy & CTA Banner */
+    .cta-banner {
+      background: linear-gradient(135deg, rgba(30, 107, 255, 0.22) 0%, rgba(15, 19, 28, 0.96) 55%, rgba(10, 15, 25, 0.98) 100%);
+      border: 1px solid var(--border-strong);
+      border-radius: 26px;
+      padding: 46px 40px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 32px;
+      flex-wrap: wrap;
+      box-shadow: var(--shadow-glow);
+    }
+    .cta-banner h2 {
+      font-size: clamp(1.6rem, 2.8vw, 2.2rem);
+      font-weight: 800;
+      margin-bottom: 10px;
+    }
+    .cta-banner p {
+      color: var(--text-secondary);
+      max-width: 600px;
+      font-size: 0.96rem;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 36px 0 48px;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+    }
+    .footer-inner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+    .tmdb-note {
+      margin-top: 16px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    /* Responsive */
+    @media (max-width: 1024px) {
+      .hero-grid,
+      .arch-grid {
+        grid-template-columns: 1fr;
+      }
+      .bento-grid,
+      .pipeline-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .feature-card.span-2 {
+        grid-column: span 2;
+      }
+      .stats-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+      .timeline {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .nav-links {
+        display: none;
+      }
+    }
+
+    @media (max-width: 680px) {
+      .bento-grid,
+      .pipeline-grid,
+      .timeline {
+        grid-template-columns: 1fr;
+      }
+      .feature-card.span-2 {
+        grid-column: span 1;
+      }
+      .stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .cta-banner {
+        padding: 30px 24px;
+      }
+      .hero {
+        padding-top: 44px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient-bg"></div>
+
+  <!-- Navbar -->
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="#" class="brand">
+        <span class="brand-icon">B</span>
+        <span>BEOSKOP</span>
+      </a>
+
+      <nav class="nav-links">
+        <a href="#features" data-i18n="nav_features">Fitur Utama</a>
+        <a href="#poster-pipeline" data-i18n="nav_pipeline">Poster 3 Lapis</a>
+        <a href="#architecture" data-i18n="nav_arch">Arsitektur</a>
+        <a href="#roadmap" data-i18n="nav_roadmap">Evolusi Versi</a>
+      </nav>
+
+      <div class="nav-actions">
+        <div class="lang-toggle" role="group" aria-label="Language switcher">
+          <button type="button" class="lang-btn active" id="btn-id">ID</button>
+          <button type="button" class="lang-btn" id="btn-en">EN</button>
+        </div>
+        <a href="https://github.com/yoseptegar6-debug/beoskop/releases/tag/v1.2.6" target="_blank" rel="noopener" class="btn btn-primary btn-sm" data-i18n="nav_download">Unduh v1.2.6</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero -->
+  <main>
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="pill-badge">
+            <span class="pill-dot"></span>
+            <span data-i18n="hero_badge">Native Android App • Kotlin &amp; Jetpack Compose • v1.2.6</span>
+          </div>
+          <h1>
+            <span data-i18n="hero_title_1">Bioskop Pribadi di</span>
+            <span class="gradient-text" data-i18n="hero_title_2">Genggaman Anda.</span>
+          </h1>
+          <p class="hero-lead" data-i18n="hero_lead">
+            BEOSKOP adalah pemutar video Android modern dengan pengalaman setara aplikasi streaming premium—dibangun untuk memutar koleksi lokal maupun streaming &amp; unduhan offline dari folder Google Drive pribadi bersama keluarga, pasangan, dan teman.
+          </p>
+          <div class="hero-cta">
+            <a href="https://github.com/yoseptegar6-debug/beoskop/releases/tag/v1.2.6" target="_blank" rel="noopener" class="btn btn-primary">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span data-i18n="cta_download">Unduh APK v1.2.6</span>
+            </a>
+            <a href="https://github.com/yoseptegar6-debug/beoskop" target="_blank" rel="noopener" class="btn btn-secondary">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.95c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.17 1.18a10.98 10.98 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.23 2.75.11 3.04.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+              <span data-i18n="cta_github">Lihat Repository GitHub</span>
+            </a>
+          </div>
+          <div class="hero-meta">
+            <span>✓ Android 8.0 – Android 16 (API 26–36)</span>
+            <span data-i18n="meta_privacy">✓ Tanpa Server Pihak Ketiga &amp; Tanpa Iklan</span>
+            <span>✓ Media3 ExoPlayer + Room DB + Hilt</span>
+          </div>
+        </div>
+
+        <!-- Interactive Android Mockup -->
+        <div class="phone-stage">
+          <div class="phone-switcher" role="tablist">
+            <button type="button" class="screen-tab active" data-screen="home" data-i18n="tab_home">Beranda</button>
+            <button type="button" class="screen-tab" data-screen="drive" data-i18n="tab_drive">Folder BEOSKOP</button>
+            <button type="button" class="screen-tab" data-screen="detail" data-i18n="tab_detail">Detail &amp; TMDB</button>
+            <button type="button" class="screen-tab" data-screen="player" data-i18n="tab_player">Pemutar</button>
+          </div>
+
+          <div class="phone-frame" aria-label="Interactive BEOSKOP UI preview">
+            <div class="phone-notch">
+              <span>22:45</span>
+              <span>5G • 94%</span>
+            </div>
+
+            <!-- Screen 1: Home -->
+            <div class="phone-screen active" id="screen-home">
+              <div class="mock-hero">
+                <div class="mock-topbar">
+                  <div class="mock-brand"><span class="mock-brand-b">B</span>BEOSKOP</div>
+                  <div class="mock-search-btn">🔍</div>
+                </div>
+                <div>
+                  <div class="mock-badges">
+                    <span class="m-chip">DRIVE STREAM</span>
+                    <span class="m-chip neutral">MKV • 1080p</span>
+                  </div>
+                  <div class="mock-hero-title">Interstellar</div>
+                  <div class="mock-hero-sub">2014 • 2:49:00 • Sci-Fi • ★ 8.4</div>
+                  <div class="mock-hero-btns">
+                    <div class="m-btn blue">▶ Putar</div>
+                    <div class="m-btn glass">ⓘ Detail</div>
+                  </div>
+                  <div class="mock-dots"><span class="on"></span><span></span><span></span></div>
+                </div>
+              </div>
+              <div class="mock-shelf">
+                <div class="mock-shelf-head">
+                  <span>Lanjutkan Menonton</span>
+                  <small>Semua &gt;</small>
+                </div>
+                <div class="mock-posters">
+                  <div class="m-poster">
+                    <div class="m-poster-art p1">
+                      <span class="m-tag">☁ HD</span>
+                      <div class="m-prog"><i></i></div>
+                    </div>
+                    <div class="m-poster-name">LOTR: Fellowship</div>
+                  </div>
+                  <div class="m-poster">
+                    <div class="m-poster-art p2">
+                      <span class="m-tag">✓ OFFLINE</span>
+                      <div class="m-prog"><i style="width:42%"></i></div>
+                    </div>
+                    <div class="m-poster-name">Breaking Bad S01</div>
+                  </div>
+                  <div class="m-poster">
+                    <div class="m-poster-art p3">
+                      <span class="m-tag">HD</span>
+                      <div class="m-prog"><i style="width:85%"></i></div>
+                    </div>
+                    <div class="m-poster-name">Dune: Part Two</div>
+                  </div>
+                </div>
+              </div>
+              <div class="mock-fab">+ Tambah</div>
+              <div class="mock-bottom-nav">
+                <div class="active">Beranda</div>
+                <div>Film</div>
+                <div>Serial</div>
+                <div>Koleksi</div>
+                <div>Lainnya</div>
+              </div>
+            </div>
+
+            <!-- Screen 2: Locked Drive BEOSKOP Folder -->
+            <div class="phone-screen" id="screen-drive">
+              <div class="mock-header">
+                <span>← Folder BEOSKOP</span>
+                <span style="color:var(--sky);font-size:0.7rem;">Pilih Semua</span>
+              </div>
+              <div class="mock-drive-list">
+                <div class="mock-drive-item">
+                  <div class="mock-drive-icon">📁</div>
+                  <div class="mock-drive-meta">
+                    <strong>Film</strong>
+                    <small>Subfolder • BEOSKOP / Film</small>
+                  </div>
+                </div>
+                <div class="mock-drive-item">
+                  <div class="mock-drive-icon">📁</div>
+                  <div class="mock-drive-meta">
+                    <strong>Serial</strong>
+                    <small>Subfolder • BEOSKOP / Serial</small>
+                  </div>
+                </div>
+                <div class="mock-drive-item selected">
+                  <div class="mock-drive-icon">🎬</div>
+                  <div class="mock-drive-meta">
+                    <strong>Interstellar (2014).mkv</strong>
+                    <small>4.8 GB • 2:49:00 • .srt terdeteksi</small>
+                  </div>
+                  <div class="mock-check">✓</div>
+                </div>
+                <div class="mock-drive-item selected">
+                  <div class="mock-drive-icon">🎬</div>
+                  <div class="mock-drive-meta">
+                    <strong>Breaking Bad S01E01.mkv</strong>
+                    <small>1.2 GB • 58:12 • Auto-Serial</small>
+                  </div>
+                  <div class="mock-check">✓</div>
+                </div>
+                <div class="mock-drive-item">
+                  <div class="mock-drive-icon">🎬</div>
+                  <div class="mock-drive-meta">
+                    <strong>Film Indie Langka.mp4</strong>
+                    <small>920 MB • Poster Drive Lapis 1</small>
+                  </div>
+                  <div class="mock-check"></div>
+                </div>
+              </div>
+              <div class="mock-drive-footer">
+                <div class="m-btn blue">+ Tambah (2)</div>
+              </div>
+            </div>
+
+            <!-- Screen 3: Detail & TMDB -->
+            <div class="phone-screen" id="screen-detail">
+              <div class="mock-detail-banner">
+                <div class="mock-detail-poster">
+                  <span style="color:var(--sky);font-size:0.5rem;">★ 8.4 TMDB</span>
+                  <span>INTERSTELLAR</span>
+                </div>
+                <div>
+                  <div style="font-size:0.95rem;font-weight:800;">Interstellar</div>
+                  <div style="font-size:0.65rem;color:var(--text-secondary);">2014 • Amerika Serikat • 2j 49m</div>
+                  <div style="margin-top:6px;"><span class="m-chip">☁ Streaming Drive</span></div>
+                </div>
+              </div>
+              <div class="mock-detail-body">
+                <div class="mock-genre-row">
+                  <span class="mock-genre-pill">Fiksi Ilmiah</span>
+                  <span class="mock-genre-pill">Drama</span>
+                  <span class="mock-genre-pill">Petualangan</span>
+                </div>
+                <div class="m-btn blue">▶ Putar Streaming</div>
+                <div style="display:flex;gap:8px;">
+                  <div class="m-btn glass">⬇ Unduh Offline</div>
+                  <div class="m-btn glass">✨ TMDB</div>
+                </div>
+                <div class="mock-box">
+                  <strong style="color:#fff;display:block;margin-bottom:4px;">Sinopsis</strong>
+                  Ketika Bumi mulai tidak layak huni, sekelompok penjelajah menembus lubang cacing di ruang angkasa untuk mencari rumah baru bagi umat manusia.
+                </div>
+                <div class="mock-box">
+                  <strong style="color:var(--sky);display:block;margin-bottom:2px;">Proteksi Edit Manual Aktif</strong>
+                  Poster &amp; genre yang kamu ubah manual tidak akan pernah ditimpa sinkronisasi TMDB.
+                </div>
+              </div>
+            </div>
+
+            <!-- Screen 4: Player -->
+            <div class="phone-screen" id="screen-player">
+              <div class="mock-player">
+                <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.72rem;font-weight:700;">
+                  <span>← Breaking Bad S01E01</span>
+                  <span style="color:var(--sky);">1.0x • CC • ⚙</span>
+                </div>
+
+                <div>
+                  <div style="text-align:center;font-size:0.6rem;color:var(--sky);margin-bottom:6px;">
+                    Geser kiri: Kecerahan • Geser kanan: Volume • Tahan: 2x
+                  </div>
+                  <div class="mock-hud-center">
+                    <span style="font-size:0.75rem;color:var(--text-secondary);">↺ 10d</span>
+                    <div class="mock-play-circle">❚❚</div>
+                    <span style="font-size:0.75rem;color:var(--text-secondary);">10d ↻</span>
+                  </div>
+                </div>
+
+                <div style="display:flex;flex-direction:column;gap:8px;">
+                  <div class="mock-next-toast">
+                    <div style="color:var(--sky);font-weight:800;">Episode berikutnya dalam 5 detik</div>
+                    <div style="color:var(--text-secondary);">S01E02 • Putar Sekarang</div>
+                  </div>
+                  <div class="mock-sub-preview">
+                    "Kita tidak sekadar membuat pemutar video,<br />kita membangun bioskop pribadi."
+                  </div>
+                  <div>
+                    <div class="mock-seekbar"><i></i></div>
+                    <div style="display:flex;justify-content:space-between;font-size:0.6rem;color:var(--text-secondary);">
+                      <span>31:18</span>
+                      <span>SRT Sync: +0.0d</span>
+                      <span>58:12</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Metrics Strip -->
+    <div class="stats-strip">
+      <div class="container stats-grid">
+        <div class="stat-card">
+          <strong>API 26–36</strong>
+          <span data-i18n="stat_android">Android 8 hingga 16</span>
+        </div>
+        <div class="stat-card">
+          <strong>100% Native</strong>
+          <span>Kotlin + Compose</span>
+        </div>
+        <div class="stat-card">
+          <strong data-i18n="stat_layers_val">3 Lapis</strong>
+          <span data-i18n="stat_layers_lbl">Sistem Poster Otomatis</span>
+        </div>
+        <div class="stat-card">
+          <strong>26 Tests</strong>
+          <span data-i18n="stat_tests">Unit Test JUnit Lolos</span>
+        </div>
+        <div class="stat-card">
+          <strong>0 Tracker</strong>
+          <span data-i18n="stat_privacy">Privasi Lokal Penuh</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Core Features -->
+    <section id="features">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker" data-i18n="feat_kicker">Fitur Lengkap v1.2.6</span>
+          <h2 data-i18n="feat_title">Dirancang untuk Pengalaman Menonton Tanpa Hambatan</h2>
+          <p data-i18n="feat_desc">
+            Setiap fitur dibangun bertahap dari kebutuhan nyata—mulai dari pemutar lokal multi-format, pengelompokan serial pintar, hingga streaming cloud pribadi yang aman dibagikan ke orang terdekat.
+          </p>
+        </div>
+
+        <div class="bento-grid">
+          <!-- Card 1 -->
+          <article class="feature-card span-2">
+            <div class="f-icon">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            </div>
+            <h3 data-i18n="f1_title">Pemutar Video Pro Berbasis AndroidX Media3</h3>
+            <p data-i18n="f1_desc">
+              Ditenagai Media3 ExoPlayer dengan dukungan luas berbagai format video (MP4, MKV, WebM, AVI, MOV, TS) serta kontrol gestur intuitif satu tangan.
+            </p>
+            <ul class="feature-list">
+              <li data-i18n="f1_li1">Gestur usap kiri (kecerahan), usap kanan (volume), ketuk ganda lompat durasi, dan tahan layar untuk kecepatan 2x instan.</li>
+              <li data-i18n="f1_li2">Kecepatan putar 0.5x–2.0x dengan pelestarian nada audio (pitch-preserved) &amp; simpan otomatis posisi terakhir ditonton.</li>
+              <li data-i18n="f1_li3">Subtitle eksternal (.srt / .vtt) &amp; tertanam lengkap dengan sinkronisasi delay real-time, ukuran font, dan gaya tampilan.</li>
+              <li data-i18n="f1_li4">Auto-next episode dengan hitung mundur 5 detik untuk maraton serial tanpa menyentuh layar.</li>
+            </ul>
+          </article>
+
+          <!-- Card 2 -->
+          <article class="feature-card">
+            <div class="f-icon">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+            </div>
+            <h3 data-i18n="f2_title">Google Drive Pribadi &amp; Offline</h3>
+            <p data-i18n="f2_desc">
+              Streaming langsung dan unduh offline dari folder khusus <code>BEOSKOP</code> milik sendiri atau yang dibagikan ke keluarga &amp; teman.
+            </p>
+            <ul class="feature-list">
+              <li data-i18n="f2_li1">Browser Drive terkunci khusus di folder BEOSKOP—folder pribadi lain tetap terlindungi.</li>
+              <li data-i18n="f2_li2">OAuth Play Services (<code>drive.readonly</code>), token di memori &amp; auto-refresh 401 multi-akun.</li>
+              <li data-i18n="f2_li3">Unduhan latar belakang resumable (<code>.part</code> + HTTP Range) ke <code>Movies/Beoskop</code> dengan konfirmasi kuota seluler.</li>
+            </ul>
+          </article>
+
+          <!-- Card 3 -->
+          <article class="feature-card">
+            <div class="f-icon">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="15" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>
+            </div>
+            <h3 data-i18n="f3_title">Deteksi Otomatis Film &amp; Serial</h3>
+            <p data-i18n="f3_desc">
+              Parser nama file otomatis memisahkan Film tunggal dan mengelompokkan episode Serial ke 1 kartu rapi berdasarkan Season &amp; Episode.
+            </p>
+            <ul class="feature-list">
+              <li data-i18n="f3_li1">Mendukung pola <code>S01E01</code>, <code>1x01</code>, <code>Season 1 Episode 1</code>, dan <code>Ep 01</code>.</li>
+              <li data-i18n="f3_li2">Opsi manual fleksibel: Ubah ke Serial, Gabungkan Serial, atau Pecah jadi Film.</li>
+              <li data-i18n="f3_li3">Deteksi otomatis subtitle ketat per video agar subtitle tidak pernah tertukar.</li>
+            </ul>
+          </article>
+
+          <!-- Card 4 -->
+          <article class="feature-card">
+            <div class="f-icon">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            </div>
+            <h3 data-i18n="f4_title">Perpustakaan, Koleksi &amp; Pencarian</h3>
+            <p data-i18n="f4_desc">
+              Kelola ribuan video dengan filter berlapis, koleksi kustom, dan pencarian cepat layaknya layanan streaming modern.
+            </p>
+            <ul class="feature-list">
+              <li data-i18n="f4_li1">21 genre bawaan + genre kustom, filter tahun/negara, dan edit genre massal.</li>
+              <li data-i18n="f4_li2">Favorit, Daftar Tonton (Watchlist), Riwayat Tontonan, &amp; Koleksi Kustom.</li>
+              <li data-i18n="f4_li3">Pencarian instan lintas Film, Serial, Koleksi, &amp; Genre dengan 10 riwayat pencarian terakhir.</li>
+            </ul>
+          </article>
+
+          <!-- Card 5 -->
+          <article class="feature-card">
+            <div class="f-icon">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </div>
+            <h3 data-i18n="f5_title">Privasi Utama &amp; Bilingual ID/EN</h3>
+            <p data-i18n="f5_desc">
+              Seluruh database perpustakaan disimpan lokal di HP pengguna dengan enkripsi kunci API dan backup otomatis sebelum migrasi database.
+            </p>
+            <ul class="feature-list">
+              <li data-i18n="f5_li1">Kunci API TMDB terenkripsi dengan AndroidKeyStore AES-256-GCM.</li>
+              <li data-i18n="f5_li2">Backup otomatis SQLite sebelum migrasi skema Room (v1 → v2 → v3).</li>
+              <li data-i18n="f5_li3">Dukungan penuh Bahasa Indonesia &amp; English + tombol FAB kanan bawah ergonomis.</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3-Layer Automatic Poster Pipeline -->
+    <section id="poster-pipeline">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker" data-i18n="pipe_kicker">Highlight Teknis v1.2.6</span>
+          <h2 data-i18n="pipe_title">Sistem Poster Otomatis 3 Lapis</h2>
+          <p data-i18n="pipe_desc">
+            Baik film populer di TMDB maupun film langka, dokumenter, atau video pribadi—BEOSKOP memastikan setiap judul selalu memiliki visual yang rapi secara otomatis di latar belakang tanpa menimpa editan manual.
+          </p>
+        </div>
+
+        <div class="pipeline-grid">
+          <div class="layer-card">
+            <span class="layer-num" data-i18n="l1_badge">Lapis 1 • Prioritas Utama</span>
+            <h3 data-i18n="l1_title">Poster Custom di Folder Drive</h3>
+            <p data-i18n="l1_desc">
+              Mendeteksi file gambar (<code>.jpg</code>, <code>.png</code>, <code>.webp</code>) dengan nama dasar sama di sebelah video, atau <code>poster.jpg</code> di dalam folder serial. Upload 1 kali di Drive pemilik, semua perangkat teman langsung mendapat poster yang sama.
+            </p>
+            <span class="code-pill">Film Langka.mp4 ↔ Film Langka.jpg</span>
+          </div>
+
+          <div class="layer-card">
+            <span class="layer-num" data-i18n="l2_badge">Lapis 2 • Metadata Kaya</span>
+            <h3 data-i18n="l2_title">Auto-TMDB &amp; Proteksi Edit</h3>
+            <p data-i18n="l2_desc">
+              Mencocokkan judul &amp; tahun ke TMDB API secara otomatis untuk mengunduh poster lokal, sinopsis, rating, genre, tahun, dan negara. Dilengkapi pemilih kandidat jika ambigu serta <em>bitflag</em> pelindung edit manual.
+            </p>
+            <span class="code-pill">TmdbMatcher ≥ 0.85 Exact Match</span>
+          </div>
+
+          <div class="layer-card">
+            <span class="layer-num" data-i18n="l3_badge">Lapis 3 • Fallback Cerdas</span>
+            <h3 data-i18n="l3_title">Thumbnail HD Google Drive</h3>
+            <p data-i18n="l3_desc">
+              Untuk video pribadi atau film yang tidak terdaftar di TMDB dan belum memiliki gambar custom, BEOSKOP otomatis mengunduh cuplikan frame video HD (<code>=s640</code>) dari Google Drive API agar kartu tidak pernah kosong.
+            </p>
+            <span class="code-pill">thumbnailLink → =s640 Local Cache</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Architecture & Tech Stack -->
+    <section id="architecture">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker" data-i18n="arch_kicker">Engineering &amp; Tech Stack</span>
+          <h2 data-i18n="arch_title">Arsitektur Android Modern yang Teruji</h2>
+          <p data-i18n="arch_desc">
+            Dibangun dengan standar pengembangan Android modern: reaktif, modular, aman dari kebocoran memori, serta terverifikasi oleh unit test otomatis.
+          </p>
+        </div>
+
+        <div class="arch-grid">
+          <div class="panel">
+            <h3 data-i18n="arch_layers_title">Lapisan Arsitektur Aplikasi</h3>
+            <div class="arch-layers">
+              <div class="arch-row">
+                <strong>UI Layer</strong>
+                <span>Jetpack Compose • Material 3 • Navigation Compose • Custom Dark-Blue Theme</span>
+              </div>
+              <div class="arch-row">
+                <strong>State &amp; Presentation</strong>
+                <span>MVVM • ViewModel • StateFlow • Hilt DI</span>
+              </div>
+              <div class="arch-row">
+                <strong>Media Engine</strong>
+                <span>AndroidX Media3 ExoPlayer • OkHttpDataSource (401 Refresh) • SubtitleTimeShifter</span>
+              </div>
+              <div class="arch-row">
+                <strong>Cloud &amp; Background</strong>
+                <span>Drive API v3 • Play Services Identity Auth • WorkManager Foreground (Range Resume)</span>
+              </div>
+              <div class="arch-row">
+                <strong>Local Persistence</strong>
+                <span>Room SQLite (v1→v3 + Pre-Migration Backup) • DataStore • AndroidKeyStore AES-GCM</span>
+              </div>
+              <div class="arch-row">
+                <strong>Verification</strong>
+                <span>26 JUnit 4 Tests (Parser, TMDB Matcher, Drive Poster &amp; Error Parser, Subtitle Shifter)</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h3 data-i18n="arch_stack_title">Teknologi &amp; Library Utama</h3>
+            <div class="stack-tags">
+              <span class="stack-tag">Kotlin <small>2.1</small></span>
+              <span class="stack-tag">Jetpack Compose <small>Material 3</small></span>
+              <span class="stack-tag">Media3 ExoPlayer <small>Streaming &amp; Local</small></span>
+              <span class="stack-tag">Hilt <small>DI + Worker</small></span>
+              <span class="stack-tag">Room Database <small>v3 + KSP</small></span>
+              <span class="stack-tag">Coroutines &amp; Flow <small>Async</small></span>
+              <span class="stack-tag">OkHttp <small>HTTP/Range</small></span>
+              <span class="stack-tag">WorkManager <small>Foreground Sync</small></span>
+              <span class="stack-tag">Google Drive API <small>v3 OAuth</small></span>
+              <span class="stack-tag">TMDB API <small>v3 / v4</small></span>
+              <span class="stack-tag">Coil <small>Image Loading</small></span>
+              <span class="stack-tag">AndroidKeyStore <small>AES-256-GCM</small></span>
+              <span class="stack-tag">DataStore <small>Preferences</small></span>
+              <span class="stack-tag">SAF &amp; MediaStore <small>Android 16</small></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Evolution Timeline -->
+    <section id="roadmap">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker" data-i18n="road_kicker">PRD-Driven Iteration</span>
+          <h2 data-i18n="road_title">Evolusi Produk dari v1.0 hingga v1.2.6</h2>
+          <p data-i18n="road_desc">
+            Dikembangkan secara iteratif berdasarkan PRD terstruktur dan umpan balik langsung dari pemakaian nyata di perangkat Android.
+          </p>
+        </div>
+
+        <div class="timeline">
+          <div class="ver-card">
+            <span class="ver-badge">v1.0.0</span>
+            <h4 data-i18n="v10_title">Fondasi Pemutar Lokal</h4>
+            <p data-i18n="v10_desc">UI bioskop hitam-biru dengan Plus Jakarta Sans, pemutar Media3 multi-format, gestur layar, subtitle .srt/.vtt + sinkronisasi delay, dan pemindaian MediaStore/SAF.</p>
+          </div>
+          <div class="ver-card">
+            <span class="ver-badge">v1.1.0</span>
+            <h4 data-i18n="v11_title">Perpustakaan &amp; Koleksi</h4>
+            <p data-i18n="v11_desc">Migrasi Room v1→v2, deteksi otomatis Film vs Serial, 5 tab navigasi, pencarian instan, Favorit, Watchlist, Riwayat, Koleksi kustom, 21+ genre, &amp; auto-next episode.</p>
+          </div>
+          <div class="ver-card">
+            <span class="ver-badge">v1.2.0</span>
+            <h4 data-i18n="v120_title">Google Drive &amp; TMDB</h4>
+            <p data-i18n="v120_desc">Migrasi Room v2→v3, OAuth Drive read-only, streaming OkHttp + 401 refresh, unduhan resumable WorkManager, serta metadata TMDB terenkripsi.</p>
+          </div>
+          <div class="ver-card latest">
+            <span class="ver-badge">v1.2.6 • Latest</span>
+            <h4 data-i18n="v126_title">Polish &amp; Poster 3 Lapis</h4>
+            <p data-i18n="v126_desc">Browser Drive terkunci di folder BEOSKOP (milik sendiri &amp; shared), silent refresh multi-akun, perbaikan Hero Carousel, FAB kanan bawah, &amp; poster otomatis 3 lapis.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom CTA -->
+    <section style="padding-top: 24px;">
+      <div class="container">
+        <div class="cta-banner">
+          <div>
+            <h2 data-i18n="cta_title">Ingin Mencoba BEOSKOP v1.2.6?</h2>
+            <p data-i18n="cta_desc">
+              Unduh APK langsung dari GitHub Releases atau telusuri source code lengkapnya untuk melihat implementasi Kotlin, Jetpack Compose, Media3, dan integrasi Google Drive.
+            </p>
+          </div>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;">
+            <a href="https://github.com/yoseptegar6-debug/beoskop/releases/tag/v1.2.6" target="_blank" rel="noopener" class="btn btn-primary" data-i18n="cta_download">Unduh APK v1.2.6</a>
+            <a href="https://github.com/yoseptegar6-debug/beoskop" target="_blank" rel="noopener" class="btn btn-secondary" data-i18n="cta_source">Source Code</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer>
+    <div class="container">
+      <div class="footer-inner">
+        <div class="brand">
+          <span class="brand-icon" style="width:28px;height:28px;font-size:0.9rem;border-radius:8px;">B</span>
+          <span>BEOSKOP</span>
+        </div>
+        <div data-i18n="footer_credit">
+          Dikembangkan oleh <strong style="color:#d6e2f7;">Yosep Tegar Ireoko</strong> • Native Android Portfolio Showcase
+        </div>
+        <div style="display:flex;gap:18px;">
+          <a href="https://github.com/yoseptegar6-debug/beoskop" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://github.com/yoseptegar6-debug/beoskop/releases" target="_blank" rel="noopener">Releases</a>
+        </div>
+      </div>
+      <p class="tmdb-note">
+        This product uses the TMDB API but is not endorsed or certified by TMDB. Google Drive is a trademark of Google LLC.
+      </p>
+    </div>
+  </footer>
+
+  <script>
+    // Interactive Phone Screen Switcher
+    const screenTabs = document.querySelectorAll('.screen-tab');
+    const phoneScreens = document.querySelectorAll('.phone-screen');
+    screenTabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const target = tab.getAttribute('data-screen');
+        screenTabs.forEach((t) => t.classList.remove('active'));
+        phoneScreens.forEach((s) => s.classList.remove('active'));
+        tab.classList.add('active');
+        const el = document.getElementById('screen-' + target);
+        if (el) el.classList.add('active');
+      });
+    });
+
+    // Bilingual Dictionary (ID / EN)
+    const i18n = {
+      id: {
+        nav_features: "Fitur Utama",
+        nav_pipeline: "Poster 3 Lapis",
+        nav_arch: "Arsitektur",
+        nav_roadmap: "Evolusi Versi",
+        nav_download: "Unduh v1.2.6",
+        hero_badge: "Native Android App • Kotlin & Jetpack Compose • v1.2.6",
+        hero_title_1: "Bioskop Pribadi di",
+        hero_title_2: "Genggaman Anda.",
+        hero_lead: "BEOSKOP adalah pemutar video Android modern dengan pengalaman setara aplikasi streaming premium—dibangun untuk memutar koleksi lokal maupun streaming & unduhan offline dari folder Google Drive pribadi bersama keluarga, pasangan, dan teman.",
+        cta_download: "Unduh APK v1.2.6",
+        cta_github: "Lihat Repository GitHub",
+        meta_privacy: "✓ Tanpa Server Pihak Ketiga & Tanpa Iklan",
+        tab_home: "Beranda",
+        tab_drive: "Folder BEOSKOP",
+        tab_detail: "Detail & TMDB",
+        tab_player: "Pemutar",
+        stat_android: "Android 8 hingga 16",
+        stat_layers_val: "3 Lapis",
+        stat_layers_lbl: "Sistem Poster Otomatis",
+        stat_tests: "Unit Test JUnit Lolos",
+        stat_privacy: "Privasi Lokal Penuh",
+        feat_kicker: "Fitur Lengkap v1.2.6",
+        feat_title: "Dirancang untuk Pengalaman Menonton Tanpa Hambatan",
+        feat_desc: "Setiap fitur dibangun bertahap dari kebutuhan nyata—mulai dari pemutar lokal multi-format, pengelompokan serial pintar, hingga streaming cloud pribadi yang aman dibagikan ke orang terdekat.",
+        f1_title: "Pemutar Video Pro Berbasis AndroidX Media3",
+        f1_desc: "Ditenagai Media3 ExoPlayer dengan dukungan luas berbagai format video (MP4, MKV, WebM, AVI, MOV, TS) serta kontrol gestur intuitif satu tangan.",
+        f1_li1: "Gestur usap kiri (kecerahan), usap kanan (volume), ketuk ganda lompat durasi, dan tahan layar untuk kecepatan 2x instan.",
+        f1_li2: "Kecepatan putar 0.5x–2.0x dengan pelestarian nada audio (pitch-preserved) & simpan otomatis posisi terakhir ditonton.",
+        f1_li3: "Subtitle eksternal (.srt / .vtt) & tertanam lengkap dengan sinkronisasi delay real-time, ukuran font, dan gaya tampilan.",
+        f1_li4: "Auto-next episode dengan hitung mundur 5 detik untuk maraton serial tanpa menyentuh layar.",
+        f2_title: "Google Drive Pribadi & Offline",
+        f2_desc: "Streaming langsung dan unduh offline dari folder khusus BEOSKOP milik sendiri atau yang dibagikan ke keluarga & teman.",
+        f2_li1: "Browser Drive terkunci khusus di folder BEOSKOP—folder pribadi lain tetap terlindungi.",
+        f2_li2: "OAuth Play Services (drive.readonly), token di memori & auto-refresh 401 multi-akun.",
+        f2_li3: "Unduhan latar belakang resumable (.part + HTTP Range) ke Movies/Beoskop dengan konfirmasi kuota seluler.",
+        f3_title: "Deteksi Otomatis Film & Serial",
+        f3_desc: "Parser nama file otomatis memisahkan Film tunggal dan mengelompokkan episode Serial ke 1 kartu rapi berdasarkan Season & Episode.",
+        f3_li1: "Mendukung pola S01E01, 1x01, Season 1 Episode 1, dan Ep 01.",
+        f3_li2: "Opsi manual fleksibel: Ubah ke Serial, Gabungkan Serial, atau Pecah jadi Film.",
+        f3_li3: "Deteksi otomatis subtitle ketat per video agar subtitle tidak pernah tertukar.",
+        f4_title: "Perpustakaan, Koleksi & Pencarian",
+        f4_desc: "Kelola ribuan video dengan filter berlapis, koleksi kustom, dan pencarian cepat layaknya layanan streaming modern.",
+        f4_li1: "21 genre bawaan + genre kustom, filter tahun/negara, dan edit genre massal.",
+        f4_li2: "Favorit, Daftar Tonton (Watchlist), Riwayat Tontonan, & Koleksi Kustom.",
+        f4_li3: "Pencarian instan lintas Film, Serial, Koleksi, & Genre dengan 10 riwayat pencarian terakhir.",
+        f5_title: "Privasi Utama & Bilingual ID/EN",
+        f5_desc: "Seluruh database perpustakaan disimpan lokal di HP pengguna dengan enkripsi kunci API dan backup otomatis sebelum migrasi database.",
+        f5_li1: "Kunci API TMDB terenkripsi dengan AndroidKeyStore AES-256-GCM.",
+        f5_li2: "Backup otomatis SQLite sebelum migrasi skema Room (v1 → v2 → v3).",
+        f5_li3: "Dukungan penuh Bahasa Indonesia & English + tombol FAB kanan bawah ergonomis.",
+        pipe_kicker: "Highlight Teknis v1.2.6",
+        pipe_title: "Sistem Poster Otomatis 3 Lapis",
+        pipe_desc: "Baik film populer di TMDB maupun film langka, dokumenter, atau video pribadi—BEOSKOP memastikan setiap judul selalu memiliki visual yang rapi secara otomatis di latar belakang tanpa menimpa editan manual.",
+        l1_badge: "Lapis 1 • Prioritas Utama",
+        l1_title: "Poster Custom di Folder Drive",
+        l1_desc: "Mendeteksi file gambar (.jpg, .png, .webp) dengan nama dasar sama di sebelah video, atau poster.jpg di dalam folder serial. Upload 1 kali di Drive pemilik, semua perangkat teman langsung mendapat poster yang sama.",
+        l2_badge: "Lapis 2 • Metadata Kaya",
+        l2_title: "Auto-TMDB & Proteksi Edit",
+        l2_desc: "Mencocokkan judul & tahun ke TMDB API secara otomatis untuk mengunduh poster lokal, sinopsis, rating, genre, tahun, dan negara. Dilengkapi pemilih kandidat jika ambigu serta bitflag pelindung edit manual.",
+        l3_badge: "Lapis 3 • Fallback Cerdas",
+        l3_title: "Thumbnail HD Google Drive",
+        l3_desc: "Untuk video pribadi atau film yang tidak terdaftar di TMDB dan belum memiliki gambar custom, BEOSKOP otomatis mengunduh cuplikan frame video HD (=s640) dari Google Drive API agar kartu tidak pernah kosong.",
+        arch_kicker: "Engineering & Tech Stack",
+        arch_title: "Arsitektur Android Modern yang Teruji",
+        arch_desc: "Dibangun dengan standar pengembangan Android modern: reaktif, modular, aman dari kebocoran memori, serta terverifikasi oleh unit test otomatis.",
+        arch_layers_title: "Lapisan Arsitektur Aplikasi",
+        arch_stack_title: "Teknologi & Library Utama",
+        road_kicker: "PRD-Driven Iteration",
+        road_title: "Evolusi Produk dari v1.0 hingga v1.2.6",
+        road_desc: "Dikembangkan secara iteratif berdasarkan PRD terstruktur dan umpan balik langsung dari pemakaian nyata di perangkat Android.",
+        v10_title: "Fondasi Pemutar Lokal",
+        v10_desc: "UI bioskop hitam-biru dengan Plus Jakarta Sans, pemutar Media3 multi-format, gestur layar, subtitle .srt/.vtt + sinkronisasi delay, dan pemindaian MediaStore/SAF.",
+        v11_title: "Perpustakaan & Koleksi",
+        v11_desc: "Migrasi Room v1→v2, deteksi otomatis Film vs Serial, 5 tab navigasi, pencarian instan, Favorit, Watchlist, Riwayat, Koleksi kustom, 21+ genre, & auto-next episode.",
+        v120_title: "Google Drive & TMDB",
+        v120_desc: "Migrasi Room v2→v3, OAuth Drive read-only, streaming OkHttp + 401 refresh, unduhan resumable WorkManager, serta metadata TMDB terenkripsi.",
+        v126_title: "Polish & Poster 3 Lapis",
+        v126_desc: "Browser Drive terkunci di folder BEOSKOP (milik sendiri & shared), silent refresh multi-akun, perbaikan Hero Carousel, FAB kanan bawah, & poster otomatis 3 lapis.",
+        cta_title: "Ingin Mencoba BEOSKOP v1.2.6?",
+        cta_desc: "Unduh APK langsung dari GitHub Releases atau telusuri source code lengkapnya untuk melihat implementasi Kotlin, Jetpack Compose, Media3, dan integrasi Google Drive.",
+        cta_source: "Source Code",
+        footer_credit: 'Dikembangkan oleh <strong style="color:#d6e2f7;">Yosep Tegar Ireoko</strong> • Native Android Portfolio Showcase'
+      },
+      en: {
+        nav_features: "Features",
+        nav_pipeline: "3-Layer Posters",
+        nav_arch: "Architecture",
+        nav_roadmap: "Evolution",
+        nav_download: "Download v1.2.6",
+        hero_badge: "Native Android App • Kotlin & Jetpack Compose • v1.2.6",
+        hero_title_1: "Your Private Cinema,",
+        hero_title_2: "Right in Your Hand.",
+        hero_lead: "BEOSKOP is a modern native Android video player delivering a premium streaming-class experience—built for local video libraries as well as private Google Drive streaming & offline downloads shared with family, partner, and friends.",
+        cta_download: "Download APK v1.2.6",
+        cta_github: "View GitHub Repository",
+        meta_privacy: "✓ Zero Third-Party Servers & Zero Ads",
+        tab_home: "Home",
+        tab_drive: "BEOSKOP Folder",
+        tab_detail: "Detail & TMDB",
+        tab_player: "Player",
+        stat_android: "Android 8 through 16",
+        stat_layers_val: "3-Layer",
+        stat_layers_lbl: "Auto Poster Pipeline",
+        stat_tests: "Passing JUnit Tests",
+        stat_privacy: "Local-First Privacy",
+        feat_kicker: "Full Feature Set v1.2.6",
+        feat_title: "Crafted for a Frictionless Watching Experience",
+        feat_desc: "Every feature was engineered iteratively around real daily usage—from multi-format local playback and smart series grouping to private cloud streaming safely shared with loved ones.",
+        f1_title: "Pro Video Playback Powered by AndroidX Media3",
+        f1_desc: "Built on Media3 ExoPlayer with broad container support (MP4, MKV, WebM, AVI, MOV, TS) and effortless one-handed gesture controls.",
+        f1_li1: "Left-edge brightness swipe, right-edge volume swipe, double-tap seek, and press-and-hold 2x speed boost.",
+        f1_li2: "Pitch-preserved playback speed (0.5x–2.0x) with automatic resume position persistence.",
+        f1_li3: "External (.srt / .vtt) & embedded subtitles with live time-shift delay sync, custom text size, and visual styles.",
+        f1_li4: "5-second auto-next episode countdown for seamless binge-watching.",
+        f2_title: "Private Google Drive Streaming & Offline",
+        f2_desc: "Stream directly or download offline from a dedicated BEOSKOP folder—either your own or shared by the owner.",
+        f2_li1: "Drive browser locked strictly inside the BEOSKOP folder so private Drive directories stay hidden.",
+        f2_li2: "Play Services OAuth (drive.readonly), memory-only tokens, and silent multi-account 401 token auto-refresh.",
+        f2_li3: "Resumable WorkManager foreground downloads (.part + HTTP Range) to Movies/Beoskop with cellular confirmation.",
+        f3_title: "Smart Movie & Series Auto-Grouping",
+        f3_desc: "Filename parser automatically separates standalone Movies from Series and groups episodes cleanly by Season & Episode.",
+        f3_li1: "Recognizes S01E01, 1x01, Season 1 Episode 1, and Ep 01 naming conventions.",
+        f3_li2: "Flexible manual overrides: Convert to Series, Merge Series, or Split into Films.",
+        f3_li3: "Strict per-video subtitle matching so subtitles never leak across different videos.",
+        f4_title: "Library, Collections & Instant Search",
+        f4_desc: "Organize large libraries with multi-axis filters, custom collections, and instant search.",
+        f4_li1: "21 built-in genres + custom genres, year/country filters, and bulk genre tagging.",
+        f4_li2: "Favorites, Watchlist, Watch History, and user-curated Custom Collections.",
+        f4_li3: "Instant search across Movies, Series, Collections, and Genres with 10 recent searches.",
+        f5_title: "Privacy-First & Bilingual ID/EN",
+        f5_desc: "All library metadata remains on-device with hardware-backed key encryption and automatic pre-migration database backups.",
+        f5_li1: "TMDB API key encrypted using AndroidKeyStore AES-256-GCM.",
+        f5_li2: "Automatic SQLite backup created before every Room schema migration (v1 → v2 → v3).",
+        f5_li3: "Complete Indonesian & English localization with an ergonomic bottom-right Add FAB.",
+        pipe_kicker: "v1.2.6 Technical Highlight",
+        pipe_title: "3-Layer Automatic Poster Pipeline",
+        pipe_desc: "Whether a movie is listed on TMDB or is a rare indie film, documentary, or personal recording—BEOSKOP automatically populates clean artwork in the background while respecting manual edits.",
+        l1_badge: "Layer 1 • Highest Priority",
+        l1_title: "Custom Poster in Drive Folder",
+        l1_desc: "Matches image files (.jpg, .png, .webp) with the same basename alongside the video, or poster.jpg inside a series folder. Upload once on the owner's Drive and every shared device receives it automatically.",
+        l2_badge: "Layer 2 • Rich Metadata",
+        l2_title: "Auto-TMDB & Edit Protection",
+        l2_desc: "Matches title and year against TMDB API to fetch local posters, synopsis, rating, genres, year, and country—with a candidate picker for ambiguous titles and manual-edit protection bitflags.",
+        l3_badge: "Layer 3 • Smart Fallback",
+        l3_title: "HD Google Drive Thumbnails",
+        l3_desc: "For private videos or titles not indexed on TMDB without custom artwork, BEOSKOP automatically fetches upgraded HD video frame thumbnails (=s640) from Google Drive so cards never appear blank.",
+        arch_kicker: "Engineering & Tech Stack",
+        arch_title: "Modern, Tested Android Architecture",
+        arch_desc: "Engineered with modern Android best practices: reactive StateFlow UI, modular data layers, clean lifecycle handling, and automated unit test coverage.",
+        arch_layers_title: "Application Architecture Layers",
+        arch_stack_title: "Core Technologies & Libraries",
+        road_kicker: "PRD-Driven Iteration",
+        road_title: "Product Evolution from v1.0 to v1.2.6",
+        road_desc: "Built iteratively across structured PRDs and real-world usability feedback from everyday Android devices.",
+        v10_title: "Local Player Foundation",
+        v10_desc: "Black-blue cinema UI with Plus Jakarta Sans, Media3 multi-format playback, screen gestures, .srt/.vtt subtitles + delay sync, and MediaStore/SAF scanning.",
+        v11_title: "Library & Collections",
+        v11_desc: "Room v1→v2 migration, automatic Movie vs Series grouping, 5-tab navigation, instant search, Favorites, Watchlist, History, Custom Collections, 21+ genres, & auto-next episode.",
+        v120_title: "Google Drive & TMDB",
+        v120_desc: "Room v2→v3 migration, Drive read-only OAuth, OkHttp streaming + 401 refresh, WorkManager resumable downloads, and encrypted TMDB metadata integration.",
+        v126_title: "Polish & 3-Layer Posters",
+        v126_desc: "Drive browser locked to the BEOSKOP folder (owned & shared), silent multi-account token refresh, Hero Carousel fix, bottom-right FAB, & automatic 3-layer poster pipeline.",
+        cta_title: "Ready to Explore BEOSKOP v1.2.6?",
+        cta_desc: "Download the APK directly from GitHub Releases or inspect the full source code covering Kotlin, Jetpack Compose, Media3, and Google Drive integration.",
+        cta_source: "Source Code",
+        footer_credit: 'Built by <strong style="color:#d6e2f7;">Yosep Tegar Ireoko</strong> • Native Android Portfolio Showcase'
+      }
+    };
+
+    const btnId = document.getElementById('btn-id');
+    const btnEn = document.getElementById('btn-en');
+
+    function setLanguage(lang) {
+      const dict = i18n[lang] || i18n.id;
+      document.documentElement.lang = lang;
+      btnId.classList.toggle('active', lang === 'id');
+      btnEn.classList.toggle('active', lang === 'en');
+      document.querySelectorAll('[data-i18n]').forEach((el) => {
+        const key = el.getAttribute('data-i18n');
+        if (dict[key]) {
+          if (key === 'footer_credit') {
+            el.innerHTML = dict[key];
+          } else {
+            el.textContent = dict[key];
+          }
+        }
+      });
+    }
+
+    btnId.addEventListener('click', () => setLanguage('id'));
+    btnEn.addEventListener('click', () => setLanguage('en'));
+  </script>
+</body>
+</html>
