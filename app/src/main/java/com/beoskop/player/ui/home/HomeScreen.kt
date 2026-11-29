@@ -87,6 +87,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -157,6 +158,11 @@ fun HomeScreen(
     var showAddSheet by remember { mutableStateOf(false) }
     var showCreateKoleksiDialog by remember { mutableStateOf(false) }
     var newKoleksiName by remember { mutableStateOf("") }
+    var isBulkSelecting by remember { mutableStateOf(false) }
+
+    LaunchedEffect(selectedTab) {
+        isBulkSelecting = false
+    }
 
     val videoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
@@ -221,6 +227,34 @@ fun HomeScreen(
                 selectedTab = selectedTab,
                 onSelectTab = { selectedTab = it }
             )
+        },
+        floatingActionButton = {
+            if (selectedTab != MainTab.MORE && !isBulkSelecting) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .shadow(12.dp, RoundedCornerShape(16.dp), ambientColor = BeoskopBlue, spotColor = BeoskopBlue)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(BeoskopPrimaryGradient)
+                        .border(1.dp, BeoskopSky.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                        .clickable { showAddSheet = true }
+                        .padding(horizontal = 18.dp, vertical = 14.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = stringResource(R.string.action_add),
+                        tint = BeoskopTextPrimary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.action_add),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = BeoskopTextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
         }
     ) { innerPadding ->
         Box(
@@ -239,7 +273,6 @@ fun HomeScreen(
                         onOpenSearch = onOpenSearch,
                         onOpenMovies = { selectedTab = MainTab.MOVIES },
                         onOpenFavorites = onOpenFavorites,
-                        onOpenAddSheet = { showAddSheet = true },
                         onPickFiles = {
                             videoPickerLauncher.launch(arrayOf("video/*", "application/octet-stream"))
                         },
@@ -255,7 +288,7 @@ fun HomeScreen(
                         onOpenDetail = onOpenDetail,
                         onToggleFavorite = viewModel::toggleFavorite,
                         onOpenSearch = onOpenSearch,
-                        onOpenAddSheet = { showAddSheet = true },
+                        onSelectionModeChanged = { isBulkSelecting = it },
                         onUpdateFilter = viewModel::updateFilmFilter,
                         onCreateCustomGenre = viewModel::createCustomGenre,
                         onBulkApplyGenres = viewModel::bulkAddGenresToFilms
@@ -267,7 +300,7 @@ fun HomeScreen(
                         uiState = uiState,
                         onOpenSerial = onOpenSerial,
                         onOpenSearch = onOpenSearch,
-                        onOpenAddSheet = { showAddSheet = true },
+                        onSelectionModeChanged = { isBulkSelecting = it },
                         onUpdateFilter = viewModel::updateSerialFilter,
                         onCreateCustomGenre = viewModel::createCustomGenre,
                         onBulkApplyGenres = viewModel::bulkAddGenresToSerials
@@ -279,7 +312,6 @@ fun HomeScreen(
                         uiState = uiState,
                         onOpenKoleksi = onOpenKoleksi,
                         onOpenSearch = onOpenSearch,
-                        onOpenAddSheet = { showAddSheet = true },
                         onCreateNewClick = {
                             newKoleksiName = ""
                             showCreateKoleksiDialog = true
@@ -415,7 +447,6 @@ private fun StandardTopBar(
     title: String,
     isScanning: Boolean,
     onOpenSearch: () -> Unit,
-    onOpenAddSheet: () -> Unit,
     extraAction: (@Composable () -> Unit)? = null
 ) {
     Row(
@@ -461,20 +492,6 @@ private fun StandardTopBar(
                     modifier = Modifier.size(20.dp)
                 )
             }
-            IconButton(
-                onClick = onOpenAddSheet,
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(BeoskopPrimaryGradient)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = stringResource(R.string.action_add),
-                    tint = BeoskopTextPrimary,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
         }
     }
 }
@@ -488,7 +505,6 @@ private fun BerandaTab(
     onOpenSearch: () -> Unit,
     onOpenMovies: () -> Unit,
     onOpenFavorites: () -> Unit,
-    onOpenAddSheet: () -> Unit,
     onPickFiles: () -> Unit,
     onPickFolder: () -> Unit,
     onScanDevice: () -> Unit,
@@ -521,7 +537,7 @@ private fun BerandaTab(
         } else {
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(bottom = 28.dp),
+                contentPadding = PaddingValues(bottom = 88.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 if (uiState.featuredVideos.isNotEmpty()) {
@@ -653,20 +669,6 @@ private fun BerandaTab(
                                 modifier = Modifier.size(20.dp)
                             )
                         }
-                        IconButton(
-                            onClick = onOpenAddSheet,
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(BeoskopPrimaryGradient)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = stringResource(R.string.action_add),
-                                tint = BeoskopTextPrimary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
                     }
                 }
 
@@ -689,7 +691,7 @@ private fun MoviesTab(
     onOpenDetail: (Long) -> Unit,
     onToggleFavorite: (Long, Boolean) -> Unit,
     onOpenSearch: () -> Unit,
-    onOpenAddSheet: () -> Unit,
+    onSelectionModeChanged: (Boolean) -> Unit,
     onUpdateFilter: ((FilterState) -> FilterState) -> Unit,
     onCreateCustomGenre: (String) -> Unit,
     onBulkApplyGenres: (Set<Long>, Set<Long>) -> Unit
@@ -698,13 +700,16 @@ private fun MoviesTab(
     var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
     var showBulkGenreSheet by remember { mutableStateOf(false) }
 
+    LaunchedEffect(selectionMode) {
+        onSelectionModeChanged(selectionMode)
+    }
+
     Box(modifier = Modifier.fillMaxSize().background(BeoskopBlack)) {
         Column(modifier = Modifier.fillMaxSize()) {
             StandardTopBar(
                 title = "${stringResource(R.string.movies_title)} (${uiState.filteredFilms.size})",
                 isScanning = uiState.isScanning,
                 onOpenSearch = onOpenSearch,
-                onOpenAddSheet = onOpenAddSheet,
                 extraAction = {
                     IconButton(
                         onClick = {
@@ -749,7 +754,7 @@ private fun MoviesTab(
                         start = 14.dp,
                         end = 14.dp,
                         top = 8.dp,
-                        bottom = if (selectionMode) 88.dp else 24.dp
+                        bottom = 88.dp
                     ),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -818,7 +823,7 @@ private fun SeriesTab(
     uiState: HomeUiState,
     onOpenSerial: (Long) -> Unit,
     onOpenSearch: () -> Unit,
-    onOpenAddSheet: () -> Unit,
+    onSelectionModeChanged: (Boolean) -> Unit,
     onUpdateFilter: ((FilterState) -> FilterState) -> Unit,
     onCreateCustomGenre: (String) -> Unit,
     onBulkApplyGenres: (Set<Long>, Set<Long>) -> Unit
@@ -827,13 +832,16 @@ private fun SeriesTab(
     var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
     var showBulkGenreSheet by remember { mutableStateOf(false) }
 
+    LaunchedEffect(selectionMode) {
+        onSelectionModeChanged(selectionMode)
+    }
+
     Box(modifier = Modifier.fillMaxSize().background(BeoskopBlack)) {
         Column(modifier = Modifier.fillMaxSize()) {
             StandardTopBar(
                 title = "${stringResource(R.string.series_title)} (${uiState.filteredSerials.size})",
                 isScanning = uiState.isScanning,
                 onOpenSearch = onOpenSearch,
-                onOpenAddSheet = onOpenAddSheet,
                 extraAction = {
                     IconButton(
                         onClick = {
@@ -878,7 +886,7 @@ private fun SeriesTab(
                         start = 14.dp,
                         end = 14.dp,
                         top = 8.dp,
-                        bottom = if (selectionMode) 88.dp else 24.dp
+                        bottom = 88.dp
                     ),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -945,7 +953,6 @@ private fun CollectionsTab(
     uiState: HomeUiState,
     onOpenKoleksi: (Long) -> Unit,
     onOpenSearch: () -> Unit,
-    onOpenAddSheet: () -> Unit,
     onCreateNewClick: () -> Unit
 ) {
     Column(
@@ -956,8 +963,7 @@ private fun CollectionsTab(
         StandardTopBar(
             title = stringResource(R.string.collections_title),
             isScanning = uiState.isScanning,
-            onOpenSearch = onOpenSearch,
-            onOpenAddSheet = onOpenAddSheet
+            onOpenSearch = onOpenSearch
         )
 
         Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
@@ -980,7 +986,7 @@ private fun CollectionsTab(
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize()
