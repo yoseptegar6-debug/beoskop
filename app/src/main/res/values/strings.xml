@@ -1,3 +1,179 @@
 <resources>
     <string name="app_name">BEOSKOP</string>
+
+    <!-- Bottom 5 Tabs -->
+    <string name="tab_home">Beranda</string>
+    <string name="tab_movies">Film</string>
+    <string name="tab_series">Serial</string>
+    <string name="tab_collections">Koleksi</string>
+    <string name="tab_more">Lainnya</string>
+
+    <!-- Common -->
+    <string name="action_play">Putar</string>
+    <string name="action_watch_now">Tonton Sekarang</string>
+    <string name="action_continue">Lanjutkan</string>
+    <string name="action_continue_watching">Lanjutkan Menonton</string>
+    <string name="action_detail">Detail</string>
+    <string name="action_back">Kembali</string>
+    <string name="action_save">Simpan</string>
+    <string name="action_cancel">Batal</string>
+    <string name="action_delete">Hapus</string>
+    <string name="action_rename">Ganti Nama</string>
+    <string name="action_add">Tambah</string>
+    <string name="action_done">Selesai</string>
+    <string name="action_see_all">Semua</string>
+    <string name="action_clear_all">Hapus Semua</string>
+    <string name="action_retry">Coba Lagi</string>
+    <string name="action_scan">Pindai</string>
+    <string name="action_search">Cari</string>
+    <string name="action_close">Tutup</string>
+
+    <!-- Home -->
+    <string name="home_continue_watching">Lanjut Menonton</string>
+    <string name="home_recently_added">Baru Ditambahkan</string>
+    <string name="home_favorites">Favorit</string>
+    <string name="home_hero_continue_badge">LANJUT MENONTON</string>
+    <string name="home_hero_featured_badge">PILIHAN LOKAL</string>
+    <string name="home_empty_title">Tambah video pertama</string>
+    <string name="home_empty_subtitle">Pindai video di HP atau pilih folder film &amp; serial kamu. 100% lokal tanpa internet.</string>
+    <string name="home_scan_device">Pindai Video di HP</string>
+    <string name="home_pick_folder">Pilih Folder</string>
+    <string name="home_pick_files">Pilih File</string>
+    <string name="home_footer">BEOSKOP memutar video lokal dari penyimpanan HP kamu. 100% offline, tanpa internet, tanpa akun, dan tanpa iklan.</string>
+
+    <!-- Add Sheet -->
+    <string name="add_sheet_title">Tambah ke BEOSKOP</string>
+    <string name="add_sheet_subtitle">File asli tetap di penyimpanan HP dan tidak disalin.</string>
+    <string name="add_pick_videos_title">Pilih Video (Satu atau Banyak)</string>
+    <string name="add_pick_videos_sub">MP4, MKV, WebM, AVI, MOV, dan lainnya</string>
+    <string name="add_folder_title">Tambah Folder Otomatis</string>
+    <string name="add_folder_sub">Dipindai ulang saat dibuka • deteksi subtitle .srt/.vtt</string>
+    <string name="add_mediastore_title">Pindai Video di HP (MediaStore)</string>
+    <string name="add_mediastore_sub">Temukan video di Download, Movies, dan folder perangkat</string>
+
+    <!-- Movies & Series -->
+    <string name="movies_title">Film</string>
+    <string name="series_title">Serial</string>
+    <string name="movies_empty_title">Belum ada Film</string>
+    <string name="series_empty_title">Belum ada Serial</string>
+    <string name="type_detection_hint">Jenis video ditentukan otomatis dari nama file (mis. S01E02 atau 1x02) dan bisa diubah manual di layar Detail.</string>
+    <string name="filter_all">Semua</string>
+    <string name="filter_genre">Genre</string>
+    <string name="filter_year">Tahun</string>
+    <string name="filter_country">Negara</string>
+    <string name="sort_label">Urutkan</string>
+    <string name="sort_title_az">Judul A–Z</string>
+    <string name="sort_newest">Terbaru Ditambahkan</string>
+    <string name="sort_last_watched">Terakhir Ditonton</string>
+    <string name="sort_year">Tahun</string>
+    <string name="bulk_edit_genres">Edit Genre Massal</string>
+    <string name="bulk_selected_count">%1$d dipilih</string>
+    <string name="bulk_apply_genres">Terapkan Genre</string>
+    <string name="episode_count_fmt">%1$d Episode</string>
+    <string name="season_count_fmt">%1$d Musim</string>
+    <string name="season_label">Musim %1$d</string>
+    <string name="episode_label">Ep %1$d</string>
+    <string name="watched_badge">Selesai</string>
+    <string name="file_missing">File tidak ditemukan</string>
+
+    <!-- Collections -->
+    <string name="collections_title">Koleksi</string>
+    <string name="collections_new">Koleksi Baru</string>
+    <string name="collections_empty_title">Belum ada Koleksi</string>
+    <string name="collections_empty_sub">Kelompokkan film atau episode favoritmu dalam koleksi sendiri. Satu video bisa masuk ke banyak koleksi.</string>
+    <string name="collections_name_hint">Nama koleksi</string>
+    <string name="collections_add_videos">Tambah Video</string>
+    <string name="collections_delete_title">Hapus Koleksi?</string>
+    <string name="collections_delete_msg">Koleksi akan dihapus, tetapi video di dalamnya tetap ada di library kamu.</string>
+    <string name="collections_video_count">%1$d video</string>
+    <string name="collections_remove_from">Keluarkan dari koleksi</string>
+
+    <!-- Search -->
+    <string name="search_title">Pencarian</string>
+    <string name="search_placeholder">Cari judul, genre, atau koleksi...</string>
+    <string name="search_recent">Pencarian Terakhir</string>
+    <string name="search_no_results">Tidak ada hasil untuk \"%1$s\"</string>
+    <string name="search_group_movies">Film</string>
+    <string name="search_group_series">Serial</string>
+    <string name="search_group_collections">Koleksi</string>
+
+    <!-- More / Lists -->
+    <string name="more_watchlist">Daftar Tonton</string>
+    <string name="more_favorites">Favorit</string>
+    <string name="more_history">Riwayat Tontonan</string>
+    <string name="more_settings">Pengaturan</string>
+    <string name="more_language">Bahasa</string>
+    <string name="more_about">Tentang BEOSKOP</string>
+    <string name="favorites_empty">Belum ada video favorit. Ketuk ikon hati pada video yang kamu sukai.</string>
+    <string name="watchlist_empty">Daftar tonton masih kosong. Gunakan tombol bookmark untuk menyimpan video yang ingin ditonton nanti.</string>
+    <string name="watchlist_note">Video tetap berada di Daftar Tonton sampai kamu hapus manual.</string>
+    <string name="history_empty">Belum ada riwayat tontonan.</string>
+    <string name="history_clear_title">Hapus Semua Riwayat?</string>
+    <string name="history_clear_msg">Semua catatan progres dan riwayat tontonan akan dibersihkan.</string>
+
+    <!-- Detail Video & Detail Serial -->
+    <string name="detail_loading">Memuat detail...</string>
+    <string name="detail_favorite">Favorit</string>
+    <string name="detail_watchlist">Daftar Tonton</string>
+    <string name="detail_add_to_collection">Tambah ke Koleksi</string>
+    <string name="detail_change_poster">Ganti Poster</string>
+    <string name="detail_reset_poster">Gunakan Thumbnail Asli</string>
+    <string name="detail_remove_library">Hapus dari Library</string>
+    <string name="detail_remove_title">Hapus dari Library?</string>
+    <string name="detail_remove_msg">Video ini hanya dihapus dari daftar BEOSKOP. File asli di penyimpanan HP kamu tidak akan dihapus.</string>
+    <string name="detail_edit_metadata">Edit Info, Genre &amp; Jenis</string>
+    <string name="detail_kind_label">Jenis Video</string>
+    <string name="detail_kind_film">Film</string>
+    <string name="detail_kind_serial">Serial</string>
+    <string name="detail_select_serial">Pilih atau Buat Serial</string>
+    <string name="detail_new_serial_hint">Nama serial baru</string>
+    <string name="detail_season_hint">Musim</string>
+    <string name="detail_episode_hint">Episode</string>
+    <string name="detail_year_hint">Tahun (mis. 2024)</string>
+    <string name="detail_country_hint">Negara (mis. Indonesia, Jepang)</string>
+    <string name="detail_genres_label">Genre</string>
+    <string name="detail_add_custom_genre">Tambah genre baru</string>
+    <string name="detail_serial_merge">Gabung ke Serial Lain</string>
+    <string name="detail_serial_split">Pisah Jadi Film Biasa</string>
+    <string name="detail_serial_split_msg">Semua episode dalam serial ini akan dilepas menjadi film terpisah.</string>
+    <string name="detail_missing_warning">File tidak ditemukan atau sudah dipindahkan. Kamu bisa menghapus item ini dari library.</string>
+
+    <!-- Settings -->
+    <string name="settings_folders_title">Folder yang Dipindai</string>
+    <string name="settings_autoscan_title">Pindai Video HP Otomatis</string>
+    <string name="settings_autoscan_sub">Gunakan MediaStore (Download, Movies, dll.)</string>
+    <string name="settings_no_folders">Belum ada folder SAF dipilih. Tambahkan folder untuk pemindaian otomatis &amp; deteksi subtitle .srt/.vtt.</string>
+    <string name="settings_add_folder">Tambah Folder</string>
+    <string name="settings_playback_title">Pemutaran</string>
+    <string name="settings_seek_step">Durasi Lompat Maju-Mundur</string>
+    <string name="settings_seconds_fmt">%1$d detik</string>
+    <string name="settings_default_speed">Kecepatan Putar Default</string>
+    <string name="settings_subtitle_title">Subtitle</string>
+    <string name="settings_subtitle_preview">Contoh tampilan subtitle BEOSKOP</string>
+    <string name="settings_subtitle_size">Ukuran Teks</string>
+    <string name="settings_subtitle_style">Gaya Subtitle</string>
+    <string name="settings_subtitle_delay">Delay Subtitle Default</string>
+    <string name="settings_language_title">Bahasa Aplikasi</string>
+    <string name="language_system">Ikuti Sistem</string>
+    <string name="language_id">Bahasa Indonesia</string>
+    <string name="language_en">English</string>
+    <string name="settings_about_version">BEOSKOP v1.1.0</string>
+    <string name="settings_about_desc">Pemutar video lokal 100% offline. Tanpa internet, tanpa akun, dan tanpa iklan.</string>
+
+    <!-- Player -->
+    <string name="player_speed_boost">2x Kecepatan</string>
+    <string name="player_brightness">Kecerahan</string>
+    <string name="player_volume">Volume</string>
+    <string name="player_error_title">Tidak Dapat Memutar Video</string>
+    <string name="player_gesture_hint">Geser kiri: Kecerahan • Geser kanan: Volume • Tahan: 2x</string>
+    <string name="player_speed_title">Kecepatan Putar (Nada Audio Tetap)</string>
+    <string name="player_subtitle_title">Pengaturan Subtitle</string>
+    <string name="player_subtitle_on">Aktif</string>
+    <string name="player_subtitle_off">Mati</string>
+    <string name="player_pick_subtitle">Pilih File Subtitle (.srt / .vtt)</string>
+    <string name="player_external_subs">Subtitle Eksternal</string>
+    <string name="player_embedded_subs">Trek Subtitle Tersedia (Tertanam &amp; Aktif)</string>
+    <string name="player_sub_delay">Sinkronisasi / Delay Subtitle Eksternal</string>
+    <string name="player_next_episode_in">Episode berikutnya dalam %1$d detik</string>
+    <string name="player_play_now">Putar Sekarang</string>
 </resources>

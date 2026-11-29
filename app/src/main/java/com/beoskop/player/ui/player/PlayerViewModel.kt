@@ -29,6 +29,7 @@ data class ActiveExternalSubtitle(
 
 data class PlayerLoadState(
     val videoWithProgress: VideoWithProgress? = null,
+    val nextEpisode: VideoWithProgress? = null,
     val autoSubtitles: List<ExternalSubtitleFile> = emptyList(),
     val activeExternalSubtitle: ActiveExternalSubtitle? = null,
     val subtitleDelayMs: Long = 0L,
@@ -56,6 +57,7 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch {
             val currentSettings = repository.settings.first()
             val item = repository.getVideoById(videoId)
+            val nextEp = repository.getNextEpisodeInSerial(videoId)
             val autoSubs = item?.let { repository.findMatchingSubtitles(it.video) } ?: emptyList()
             val firstSub = autoSubs.firstOrNull()
             val activeExt = if (firstSub != null) {
@@ -74,6 +76,7 @@ class PlayerViewModel @Inject constructor(
 
             _loadState.value = PlayerLoadState(
                 videoWithProgress = item,
+                nextEpisode = nextEp,
                 autoSubtitles = autoSubs,
                 activeExternalSubtitle = activeExt,
                 subtitleDelayMs = currentSettings.subtitleDelayMs,
@@ -138,8 +141,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun adjustSubtitleDelay(deltaMs: Long) {
-        val newDelay = _loadState.value.subtitleDelayMs + deltaMs
-        applySubtitleDelay(newDelay)
+        applySubtitleDelay(_loadState.value.subtitleDelayMs + deltaMs)
     }
 
     fun resetSubtitleDelay() {

@@ -12,6 +12,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.beoskop.player.data.model.SubtitleStyle
+import com.beoskop.player.util.AppLanguage
+import com.beoskop.player.util.LocaleHelper
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -27,7 +29,10 @@ data class AppSettings(
     val defaultSpeed: Float = 1.0f,
     val subtitleTextSizeSp: Float = 20f,
     val subtitleStyle: SubtitleStyle = SubtitleStyle.SHADOW,
-    val subtitleDelayMs: Long = 0L
+    val subtitleDelayMs: Long = 0L,
+    val appLanguage: AppLanguage = AppLanguage.SYSTEM,
+    val recentSearches: List<String> = emptyList(),
+    val v1MigrationAnalyzed: Boolean = false
 )
 
 @Singleton
@@ -42,11 +47,24 @@ class SettingsDataStore @Inject constructor(
         val SUBTITLE_TEXT_SIZE = floatPreferencesKey("subtitle_text_size")
         val SUBTITLE_STYLE = stringPreferencesKey("subtitle_style")
         val SUBTITLE_DELAY_MS = longPreferencesKey("subtitle_delay_ms")
+        val APP_LANGUAGE = stringPreferencesKey("app_language")
+        val RECENT_SEARCHES = stringPreferencesKey("recent_searches_csv")
+        val V1_MIGRATION_ANALYZED = booleanPreferencesKey("v1_migration_analyzed")
     }
+
+    private val searchSeparator = "\u001F"
 
     val settingsFlow: Flow<AppSettings> = context.beoskopDataStore.data.map { prefs ->
         val styleName = prefs[Keys.SUBTITLE_STYLE] ?: SubtitleStyle.SHADOW.name
         val style = runCatching { SubtitleStyle.valueOf(styleName) }.getOrDefault(SubtitleStyle.SHADOW)
+        val langCode = prefs[Keys.APP_LANGUAGE] ?: LocaleHelper.getSavedLanguage(context).code
+        val recentRaw = prefs[Keys.RECENT_SEARCHES].orEmpty()
+        val recentList = if (recentRaw.isBlank()) {
+            emptyList()
+        } else {
+            recentRaw.split(searchSeparator).filter { it.isNotBlank() }.take(10)
+        }
+
         AppSettings(
             scannedFolderUris = prefs[Keys.SCANNED_FOLDERS] ?: emptySet(),
             autoScanMediaStore = prefs[Keys.AUTO_SCAN_MEDIASTORE] ?: true,
@@ -54,7 +72,10 @@ class SettingsDataStore @Inject constructor(
             defaultSpeed = prefs[Keys.DEFAULT_SPEED] ?: 1.0f,
             subtitleTextSizeSp = prefs[Keys.SUBTITLE_TEXT_SIZE] ?: 20f,
             subtitleStyle = style,
-            subtitleDelayMs = prefs[Keys.SUBTITLE_DELAY_MS] ?: 0L
+            subtitleDelayMs = prefs[Keys.SUBTITLE_DELAY_MS] ?: 0L,
+            appLanguage = AppLanguage.fromCode(langCode),
+            recentSearches = recentList,
+            v1MigrationAnalyzed = prefs[Keys.V1_MIGRATION_ANALYZED] ?: false
         )
     }
 
@@ -94,5 +115,39 @@ class SettingsDataStore @Inject constructor(
 
     suspend fun setSubtitleDelayMs(delayMs: Long) {
         context.beoskopDataStore.edit { it[Keys.SUBTITLE_DELAY_MS] = delayMs }
+    }
+
+    suspend fun setAppLanguage(language: AppLanguage) {
+        LocaleHelper.saveLanguage(context, language)
+        context.beoskopDataStore.edit { it[Keys.APP_LANGUAGE] = language.code }
+    }
+
+    suspend fun addRecentSearch(query: String) {
+        val clean = query.trim()
+        if (clean.length < 2) return
+        context.beoskopDataStore.edit { prefs ->
+            val existing = prefs[Keys.RECENT_SEARCHES].orEmpty()
+                .split(searchSeparator)
+                .filter { it.isNotBlank() && !it.equals(clean, ignoreCase = true) }
+            val updated = (listOf(clean) + existing).take(10)
+            prefs[Keys.RECENT_SEARCHES] = updated.joinToString(searchSeparator)
+        }
+    }
+
+    suspend fun removeRecentSearch(query: String) {
+        context.beoskopDataStore.edit { prefs ->
+            val updated = prefs[Keys.RECENT_SEARCHES].orEmpty()
+                .split(searchSeparator)
+                .filter { it.isNotBlank() && it != query }
+            prefs[Keys.RECENT_SEARCHES] = updated.joinToString(searchSeparator)
+        }
+    }
+
+    suspend fun clearRecentSearches() {
+        context.beoskopDataStore.edit { it.remove(Keys.RECENT_SEARCHES) }
+    }
+
+    suspend fun markV1MigrationAnalyzed() {
+        context.beoskopDataStore.edit { it[Keys.V1_MIGRATION_ANALYZED] = true }
     }
 }

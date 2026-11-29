@@ -15,6 +15,8 @@ import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.ui.res.stringResource
+import com.beoskop.player.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -141,6 +143,8 @@ private data class SubtitleTrackOption(
 @Composable
 fun PlayerScreen(
     onBack: () -> Unit,
+    onPlayNextEpisode: (Long) -> Unit = {},
+    onSeriesCompleted: (Long) -> Unit = {},
     viewModel: PlayerViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
@@ -162,6 +166,9 @@ fun PlayerScreen(
     var isSeeking by remember { mutableStateOf(false) }
     var seekPreviewMs by remember { mutableLongStateOf(0L) }
     var playbackError by remember { mutableStateOf<String?>(null) }
+    var playbackEnded by remember { mutableStateOf(false) }
+    var nextEpisodeCountdown by remember { mutableStateOf<Int?>(null) }
+    var nextEpisodeCancelled by remember { mutableStateOf(false) }
 
     // Speed & 2x long-press boost
     var currentSpeed by remember { mutableFloatStateOf(1.0f) }
@@ -302,6 +309,7 @@ fun PlayerScreen(
                     val dur = exoPlayer.duration
                     if (dur > 0L) viewModel.saveProgress(dur, dur)
                     controlsVisible = true
+                    playbackEnded = true
                 }
             }
 
@@ -446,6 +454,30 @@ fun PlayerScreen(
         if (seekFeedbackText != null) {
             delay(850L)
             seekFeedbackText = null
+        }
+    }
+
+    // F13: Auto-next episode with 5-second cancellable countdown, or return to Serial Detail on last episode
+    LaunchedEffect(playbackEnded, nextEpisodeCancelled, loadState.nextEpisode, loadState.videoWithProgress) {
+        if (!playbackEnded) return@LaunchedEffect
+        val nextEp = loadState.nextEpisode
+        if (nextEp != null && !nextEpisodeCancelled) {
+            for (sec in 5 downTo 1) {
+                nextEpisodeCountdown = sec
+                delay(1_000L)
+                if (nextEpisodeCancelled) {
+                    nextEpisodeCountdown = null
+                    return@LaunchedEffect
+                }
+            }
+            nextEpisodeCountdown = null
+            onPlayNextEpisode(nextEp.video.id)
+        } else if (nextEp == null) {
+            val serialId = loadState.videoWithProgress?.video?.serialId
+            if (serialId != null) {
+                delay(500L)
+                onSeriesCompleted(serialId)
+            }
         }
     }
 
@@ -749,6 +781,62 @@ fun PlayerScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = BeoskopBlue)
                     ) {
                         Text("Coba Lagi")
+                    }
+                }
+            }
+        }
+
+        // 7.5. Auto-Next Episode 5-Second Countdown Card (F13)
+        val countdownSec = nextEpisodeCountdown
+        val upcomingEpisode = loadState.nextEpisode
+        if (countdownSec != null && upcomingEpisode != null && playbackError == null) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(horizontal = 24.dp, vertical = 92.dp)
+                    .width(300.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(BeoskopSurface.copy(alpha = 0.94f))
+                    .border(1.dp, BeoskopSky.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                    .padding(16.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.player_next_episode_in, countdownSec),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = BeoskopSky,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = upcomingEpisode.video.judul,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = BeoskopTextPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            nextEpisodeCancelled = true
+                            nextEpisodeCountdown = null
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(stringResource(R.string.action_cancel), color = BeoskopTextSecondary)
+                    }
+                    Button(
+                        onClick = {
+                            nextEpisodeCountdown = null
+                            onPlayNextEpisode(upcomingEpisode.video.id)
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = BeoskopBlue),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(stringResource(R.string.player_play_now))
                     }
                 }
             }

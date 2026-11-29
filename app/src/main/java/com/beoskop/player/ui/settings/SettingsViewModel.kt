@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.beoskop.player.data.datastore.AppSettings
 import com.beoskop.player.data.model.SubtitleStyle
 import com.beoskop.player.data.repository.VideoRepository
+import com.beoskop.player.util.AppLanguage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -39,7 +40,7 @@ class SettingsViewModel @Inject constructor(
             _isScanning.value = true
             try {
                 val added = repository.addAndScanFolder(treeUri)
-                _message.value = "Folder ditambahkan ($added video baru)"
+                _message.value = if (added > 0) "+$added" else "OK"
             } finally {
                 _isScanning.value = false
             }
@@ -49,7 +50,6 @@ class SettingsViewModel @Inject constructor(
     fun removeFolder(uriString: String) {
         viewModelScope.launch {
             repository.removeScannedFolder(uriString)
-            _message.value = "Folder dihapus dari pemindaian otomatis"
         }
     }
 
@@ -58,7 +58,7 @@ class SettingsViewModel @Inject constructor(
             _isScanning.value = true
             try {
                 val added = repository.rescanAll()
-                _message.value = if (added > 0) "$added video baru ditemukan" else "Pemindaian selesai"
+                _message.value = if (added > 0) "+$added" else "OK"
             } finally {
                 _isScanning.value = false
             }
@@ -94,6 +94,13 @@ class SettingsViewModel @Inject constructor(
 
     fun resetSubtitleDelay() {
         viewModelScope.launch { repository.setSubtitleDelayMs(0L) }
+    }
+
+    fun setAppLanguage(language: AppLanguage, onApplied: () -> Unit) {
+        viewModelScope.launch {
+            repository.setAppLanguage(language)
+            onApplied()
+        }
     }
 
     fun clearMessage() {

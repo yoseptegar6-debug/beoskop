@@ -14,9 +14,12 @@ import android.provider.OpenableColumns
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.media3.common.MimeTypes
+import com.beoskop.player.data.db.MediaJenis
+import com.beoskop.player.data.db.SerialEntity
 import com.beoskop.player.data.db.VideoDao
 import com.beoskop.player.data.db.VideoEntity
-import com.beoskop.player.util.Formatters
+import com.beoskop.player.util.DetectedMediaKind
+import com.beoskop.player.util.MediaFilenameParser
 import com.beoskop.player.util.SubtitleTimeShifter
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +61,56 @@ class VideoScanner @Inject constructor(
             Manifest.permission.READ_EXTERNAL_STORAGE
         }
         return ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED
+    }
+
+    /**
+     * Background task after v1 -> v2 migration: analyzes existing videos whose type was not
+     * manually set, grouping episodes into SerialEntity while preserving custom titles, posters & progress.
+     */
+    suspend fun analyzeExistingVideosForV11() = withContext(Dispatchers.IO) {
+        val all = videoDao.getAllVideoEntities()
+        for (video in all) {
+            if (video.jenisDiubahManual) continue
+            val parsed = MediaFilenameParser.parse(video.namaFile)
+            if (parsed.kind == DetectedMediaKind.SERIAL && !parsed.seriesTitle.isNullOrBlank()) {
+                val serialId = getOrCreateSerialId(
+                    seriesTitle = parsed.seriesTitle,
+                    year = parsed.year,
+                    fallbackPoster = video.pathPoster
+                )
+                videoDao.updateVideo(
+                    video.copy(
+                        jenis = MediaJenis.SERIAL,
+                        serialId = serialId,
+                        musim = parsed.season,
+                        episode = parsed.episode,
+                        tahun = video.tahun ?: parsed.year
+                    )
+                )
+            } else if (video.tahun == null && parsed.year != null) {
+                videoDao.updateVideo(video.copy(tahun = parsed.year))
+            }
+        }
+    }
+
+    suspend fun getOrCreateSerialId(
+        seriesTitle: String,
+        year: Int? = null,
+        fallbackPoster: String? = null
+    ): Long = withContext(Dispatchers.IO) {
+        val trimmed = seriesTitle.trim()
+        val existing = videoDao.findSerialByTitleIgnoreCase(trimmed)
+        if (existing != null) {
+            return@withContext existing.id
+        }
+        videoDao.insertSerial(
+            SerialEntity(
+                judul = trimmed,
+                pathPoster = fallbackPoster,
+                tahun = year,
+                dibuat = System.currentTimeMillis()
+            )
+        )
     }
 
     suspend fun importDocumentUris(uris: List<Uri>): Int = withContext(Dispatchers.IO) {
@@ -148,10 +201,15 @@ class VideoScanner @Inject constructor(
                     val dateAddedSec = cursor.getLong(dateCol)
                     val dateAddedMs = if (dateAddedSec > 0L) dateAddedSec * 1000L else System.currentTimeMillis()
 
+                    val parsed = MediaFilenameParser.parse(fileName)
+                    val serialId = if (parsed.kind == DetectedMediaKind.SERIAL && !parsed.seriesTitle.isNullOrBlank()) {
+                        getOrCreateSerialId(parsed.seriesTitle, parsed.year)
+                    } else null
+
                     val thumbPath = generateThumbnail(contentUri, duration)
                     val entity = VideoEntity(
                         uri = uriStr,
-                        judul = Formatters.cleanTitleFromFileName(fileName),
+                        judul = parsed.displayTitle,
                         namaFile = fileName,
                         folderTreeUri = null,
                         durasiMs = duration,
@@ -161,7 +219,12 @@ class VideoScanner @Inject constructor(
                         tanggalDitambah = dateAddedMs,
                         pathPoster = null,
                         pathThumbnail = thumbPath,
-                        fileTersedia = true
+                        fileTersedia = true,
+                        jenis = if (serialId != null) MediaJenis.SERIAL else MediaJenis.FILM,
+                        serialId = serialId,
+                        musim = parsed.season,
+                        episode = parsed.episode,
+                        tahun = parsed.year
                     )
                     val inserted = videoDao.insertVideo(entity)
                     if (inserted > 0L) addedCount++
@@ -181,9 +244,9 @@ class VideoScanner @Inject constructor(
         }
     }
 
-    suspend fun copyPosterToInternal(videoId: Long, sourceUri: Uri, oldPosterPath: String?): String? =
+    suspend fun copyPosterToInternal(prefix: String, entityId: Long, sourceUri: Uri, oldPosterPath: String?): String? =
         withContext(Dispatchers.IO) {
-            val destFile = File(postersDir, "poster_${videoId}_${System.currentTimeMillis()}.jpg")
+            val destFile = File(postersDir, "${prefix}_${entityId}_${System.currentTimeMillis()}.jpg")
             val copied = runCatching {
                 context.contentResolver.openInputStream(sourceUri)?.use { input ->
                     FileOutputStream(destFile).use { output ->
@@ -309,15 +372,20 @@ class VideoScanner @Inject constructor(
             height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
                 ?.toIntOrNull() ?: 0
         } catch (_: Throwable) {
-            // Some containers like MKV/AVI may still play in ExoPlayer even if MediaMetadataRetriever fails
+            // Containers like MKV/AVI may still play in ExoPlayer even if MediaMetadataRetriever fails
         } finally {
             runCatching { retriever.release() }
         }
 
+        val parsed = MediaFilenameParser.parse(fileName)
+        val serialId = if (parsed.kind == DetectedMediaKind.SERIAL && !parsed.seriesTitle.isNullOrBlank()) {
+            getOrCreateSerialId(parsed.seriesTitle, parsed.year)
+        } else null
+
         val thumbPath = generateThumbnail(uri, duration)
         val entity = VideoEntity(
             uri = uri.toString(),
-            judul = Formatters.cleanTitleFromFileName(fileName),
+            judul = parsed.displayTitle,
             namaFile = fileName,
             folderTreeUri = folderTreeUri,
             durasiMs = duration,
@@ -327,7 +395,12 @@ class VideoScanner @Inject constructor(
             tanggalDitambah = System.currentTimeMillis(),
             pathPoster = null,
             pathThumbnail = thumbPath,
-            fileTersedia = true
+            fileTersedia = true,
+            jenis = if (serialId != null) MediaJenis.SERIAL else MediaJenis.FILM,
+            serialId = serialId,
+            musim = parsed.season,
+            episode = parsed.episode,
+            tahun = parsed.year
         )
         return videoDao.insertVideo(entity) > 0L
     }
@@ -342,7 +415,7 @@ class VideoScanner @Inject constructor(
         return try {
             retriever.setDataSource(context, uri)
             val targetUs = when {
-                durationMs > 20_000L -> (durationMs * 150L).coerceAtMost(60_000_000L) // ~15% into video
+                durationMs > 20_000L -> (durationMs * 150L).coerceAtMost(60_000_000L)
                 durationMs > 2_000L -> durationMs * 500L
                 else -> 1_000_000L
             }

@@ -1,6 +1,7 @@
 package com.beoskop.player.ui.settings
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -56,12 +57,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.beoskop.player.R
 import com.beoskop.player.data.model.SubtitleStyle
 import com.beoskop.player.ui.components.GradientActionButton
 import com.beoskop.player.ui.theme.BeoskopBlack
@@ -73,6 +76,7 @@ import com.beoskop.player.ui.theme.BeoskopSurfaceBorder
 import com.beoskop.player.ui.theme.BeoskopSurfaceElevated
 import com.beoskop.player.ui.theme.BeoskopTextPrimary
 import com.beoskop.player.ui.theme.BeoskopTextSecondary
+import com.beoskop.player.util.AppLanguage
 import com.beoskop.player.util.Formatters
 
 @Composable
@@ -107,19 +111,16 @@ fun SettingsScreen(
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.size(48.dp)
-                ) {
+                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Kembali",
+                        contentDescription = stringResource(R.string.action_back),
                         tint = BeoskopTextPrimary
                     )
                 }
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "Pengaturan",
+                    text = stringResource(R.string.more_settings),
                     style = MaterialTheme.typography.headlineSmall,
                     color = BeoskopTextPrimary
                 )
@@ -146,6 +147,7 @@ fun SettingsContent(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val isScanning by viewModel.isScanning.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val activity = context as? Activity
 
     val folderPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -174,8 +176,8 @@ fun SettingsContent(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        // 1. Folder & Scanning
-        SettingsCard(title = "Folder yang Dipindai") {
+        // 1. Folders & Scanning
+        SettingsCard(title = stringResource(R.string.settings_folders_title)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -183,12 +185,12 @@ fun SettingsContent(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Pindai Video HP Otomatis",
+                        text = stringResource(R.string.settings_autoscan_title),
                         style = MaterialTheme.typography.titleSmall,
                         color = BeoskopTextPrimary
                     )
                     Text(
-                        text = "Gunakan MediaStore (Download, Movies, dll.)",
+                        text = stringResource(R.string.settings_autoscan_sub),
                         style = MaterialTheme.typography.bodyMedium,
                         color = BeoskopTextSecondary
                     )
@@ -212,7 +214,7 @@ fun SettingsContent(
 
             if (settings.scannedFolderUris.isEmpty()) {
                 Text(
-                    text = "Belum ada folder SAF dipilih. Tambahkan folder untuk pemindaian otomatis & deteksi subtitle .srt/.vtt.",
+                    text = stringResource(R.string.settings_no_folders),
                     style = MaterialTheme.typography.bodyMedium,
                     color = BeoskopTextSecondary
                 )
@@ -227,11 +229,7 @@ fun SettingsContent(
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Folder,
-                                contentDescription = null,
-                                tint = BeoskopSky
-                            )
+                            Icon(Icons.Rounded.Folder, contentDescription = null, tint = BeoskopSky)
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = Formatters.readableFolderName(uriStr),
@@ -245,7 +243,7 @@ fun SettingsContent(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.DeleteOutline,
-                                    contentDescription = "Hapus folder",
+                                    contentDescription = stringResource(R.string.action_delete),
                                     tint = BeoskopDanger
                                 )
                             }
@@ -261,12 +259,11 @@ fun SettingsContent(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 GradientActionButton(
-                    text = "Tambah Folder",
+                    text = stringResource(R.string.settings_add_folder),
                     icon = Icons.Rounded.CreateNewFolder,
                     onClick = { folderPicker.launch(null) },
                     modifier = Modifier.weight(1f)
                 )
-
                 OutlinedButton(
                     onClick = { viewModel.rescanNow() },
                     enabled = !isScanning,
@@ -283,15 +280,15 @@ fun SettingsContent(
                         Icon(Icons.Rounded.Refresh, contentDescription = null, tint = BeoskopSky, modifier = Modifier.size(18.dp))
                     }
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Pindai", color = BeoskopSky)
+                    Text(stringResource(R.string.action_scan), color = BeoskopSky)
                 }
             }
         }
 
-        // 2. Playback defaults
-        SettingsCard(title = "Pemutaran") {
+        // 2. Playback
+        SettingsCard(title = stringResource(R.string.settings_playback_title)) {
             Text(
-                text = "Durasi Lompat Maju-Mundur",
+                text = stringResource(R.string.settings_seek_step),
                 style = MaterialTheme.typography.titleSmall,
                 color = BeoskopTextPrimary
             )
@@ -299,7 +296,7 @@ fun SettingsContent(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 listOf(5, 10, 30).forEach { seconds ->
                     BeoskopChoiceChip(
-                        label = "$seconds detik",
+                        label = stringResource(R.string.settings_seconds_fmt, seconds),
                         selected = settings.seekStepSeconds == seconds,
                         onClick = { viewModel.setSeekStepSeconds(seconds) }
                     )
@@ -309,7 +306,7 @@ fun SettingsContent(
             Spacer(modifier = Modifier.height(16.dp))
 
             Text(
-                text = "Kecepatan Putar Default",
+                text = stringResource(R.string.settings_default_speed),
                 style = MaterialTheme.typography.titleSmall,
                 color = BeoskopTextPrimary
             )
@@ -329,7 +326,7 @@ fun SettingsContent(
         }
 
         // 3. Subtitles
-        SettingsCard(title = "Subtitle") {
+        SettingsCard(title = stringResource(R.string.settings_subtitle_title)) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -349,7 +346,7 @@ fun SettingsContent(
                     SubtitleStyle.SHADOW -> Color.Transparent
                 }
                 Text(
-                    text = "Contoh tampilan subtitle BEOSKOP",
+                    text = stringResource(R.string.settings_subtitle_preview),
                     fontSize = settings.subtitleTextSizeSp.sp,
                     color = textColor,
                     textAlign = TextAlign.Center,
@@ -371,16 +368,8 @@ fun SettingsContent(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = "Ukuran Teks",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = BeoskopTextPrimary
-                )
-                Text(
-                    text = "${settings.subtitleTextSizeSp.toInt()} sp",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = BeoskopSky
-                )
+                Text(stringResource(R.string.settings_subtitle_size), style = MaterialTheme.typography.titleSmall)
+                Text("${settings.subtitleTextSizeSp.toInt()} sp", color = BeoskopSky)
             }
             Slider(
                 value = settings.subtitleTextSizeSp,
@@ -395,11 +384,7 @@ fun SettingsContent(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Text(
-                text = "Gaya Subtitle",
-                style = MaterialTheme.typography.titleSmall,
-                color = BeoskopTextPrimary
-            )
+            Text(stringResource(R.string.settings_subtitle_style), style = MaterialTheme.typography.titleSmall)
             Spacer(modifier = Modifier.height(8.dp))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -421,16 +406,8 @@ fun SettingsContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Delay Subtitle Default",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = BeoskopTextPrimary
-                )
-                Text(
-                    text = Formatters.formatSubtitleDelay(settings.subtitleDelayMs),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = BeoskopSky
-                )
+                Text(stringResource(R.string.settings_subtitle_delay), style = MaterialTheme.typography.titleSmall)
+                Text(Formatters.formatSubtitleDelay(settings.subtitleDelayMs), color = BeoskopSky)
             }
             Spacer(modifier = Modifier.height(8.dp))
             Row(
@@ -441,12 +418,12 @@ fun SettingsContent(
                     onClick = { viewModel.adjustSubtitleDelay(-500L) },
                     modifier = Modifier.weight(1f).height(44.dp),
                     shape = RoundedCornerShape(8.dp)
-                ) { Text("-0.5d", fontSize = 12.sp) }
+                ) { Text("-0.5", fontSize = 12.sp) }
                 OutlinedButton(
                     onClick = { viewModel.adjustSubtitleDelay(-100L) },
                     modifier = Modifier.weight(1f).height(44.dp),
                     shape = RoundedCornerShape(8.dp)
-                ) { Text("-0.1d", fontSize = 12.sp) }
+                ) { Text("-0.1", fontSize = 12.sp) }
                 OutlinedButton(
                     onClick = { viewModel.resetSubtitleDelay() },
                     modifier = Modifier.weight(1f).height(44.dp),
@@ -456,26 +433,53 @@ fun SettingsContent(
                     onClick = { viewModel.adjustSubtitleDelay(100L) },
                     modifier = Modifier.weight(1f).height(44.dp),
                     shape = RoundedCornerShape(8.dp)
-                ) { Text("+0.1d", fontSize = 12.sp) }
+                ) { Text("+0.1", fontSize = 12.sp) }
                 OutlinedButton(
                     onClick = { viewModel.adjustSubtitleDelay(500L) },
                     modifier = Modifier.weight(1f).height(44.dp),
                     shape = RoundedCornerShape(8.dp)
-                ) { Text("+0.5d", fontSize = 12.sp) }
+                ) { Text("+0.5", fontSize = 12.sp) }
             }
         }
 
-        // 4. About
-        SettingsCard(title = "Tentang BEOSKOP") {
+        // 4. Language (F19)
+        SettingsCard(title = stringResource(R.string.settings_language_title)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                val options = listOf(
+                    AppLanguage.SYSTEM to stringResource(R.string.language_system),
+                    AppLanguage.INDONESIAN to stringResource(R.string.language_id),
+                    AppLanguage.ENGLISH to stringResource(R.string.language_en)
+                )
+                options.forEach { (lang, label) ->
+                    BeoskopChoiceChip(
+                        label = label,
+                        selected = settings.appLanguage == lang,
+                        onClick = {
+                            if (settings.appLanguage != lang) {
+                                viewModel.setAppLanguage(lang) {
+                                    activity?.recreate()
+                                }
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
+        // 5. About
+        SettingsCard(title = stringResource(R.string.more_about)) {
             Text(
-                text = "BEOSKOP v1.0.0",
+                text = stringResource(R.string.settings_about_version),
                 style = MaterialTheme.typography.titleSmall,
                 color = BeoskopTextPrimary,
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Pemutar video lokal 100% offline. Tanpa internet, tanpa akun, dan tanpa iklan.",
+                text = stringResource(R.string.settings_about_desc),
                 style = MaterialTheme.typography.bodyMedium,
                 color = BeoskopTextSecondary
             )
